@@ -3,8 +3,12 @@ name = "neimark-fridge"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.20.1",
     "fastapi>=0.168.1",
+    "psycopg[binary]>=3.0,<4.0",
     "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "sqlalchemy[asyncio]>=2.0,<3.0",
     "uvicorn>=0.58.0",
 ]
 
@@ -40,6 +44,7 @@ python_version = "3.12"
 strict = true
 show_error_codes = true
 pretty = true
+plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
