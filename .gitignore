@@ -428,3 +428,5 @@ FodyWeavers.xsd
 .pytest_cache/
 .DS_Store
 .env
+.ruff_cache/
+.mypy_cache/

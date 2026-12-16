@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 from backend.main import app
 
 
-def test_health_check():
+def test_health_check() -> None:
     with TestClient(app) as client:
         response = client.get("/health")
 
@@ -11,7 +11,7 @@ def test_health_check():
     assert response.json() == {"status": "ok"}
 
 
-def test_health_method_not_allowed():
+def test_health_method_not_allowed() -> None:
     with TestClient(app) as client:
         response = client.post("/health")
 
