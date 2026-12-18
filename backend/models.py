@@ -2,6 +2,11 @@ from backend.core.database import Base
 from backend.modules.fridges.models import Fridge
 from backend.modules.history.models import HistoryEvent
 from backend.modules.products.models import Product
+from backend.modules.recipes.models import (
+    Recipe,
+    RecipeCook,
+    RecipeIngredient,
+)
 from backend.modules.users.models import User
 
 __all__ = [
@@ -9,5 +14,8 @@ __all__ = [
     "Fridge",
     "HistoryEvent",
     "Product",
+    "Recipe",
+    "RecipeCook",
+    "RecipeIngredient",
     "User",
 ]
