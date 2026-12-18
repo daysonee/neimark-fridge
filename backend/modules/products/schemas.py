@@ -114,3 +114,12 @@ class ProductRead(BaseModel):
     barcode: str | None
     created_at: datetime
     updated_at: datetime
+    owner_name: str
+    room: str | None
+
+
+class ProductBatchCreate(BaseModel):
+    """Пакетное добавление подтверждённых продуктов"""
+
+    model_config = ConfigDict(extra="forbid")
+    items: list[ProductCreate] = Field(min_length=1, max_length=100)

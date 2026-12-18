@@ -6,6 +6,8 @@ from fastapi import FastAPI
 from backend.core.database import engine
 from backend.modules.auth.router import router as auth_router
 from backend.modules.fridges.router import router as fridges_router
+from backend.modules.history.router import router as history_router
+from backend.modules.products.router import router as products_router
 from backend.modules.users.router import router as users_router
 
 
@@ -27,6 +29,8 @@ app: FastAPI = FastAPI(
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(users_router, prefix="/api/v1")
 app.include_router(fridges_router, prefix="/api/v1")
+app.include_router(products_router, prefix="/api/v1")
+app.include_router(history_router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["System"])
