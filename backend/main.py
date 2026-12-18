@@ -1,8 +1,35 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
-app = FastAPI(title="Neimark Fridge Api", version="0.1.0")
+from backend.core.database import engine
+from backend.modules.auth.router import router as auth_router
+from backend.modules.fridges.router import router as fridges_router
+from backend.modules.users.router import router as users_router
 
 
-@app.get("/health")
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Управляет жизненным циклом приложения"""
+    try:
+        yield
+    finally:
+        await engine.dispose()
+
+
+app: FastAPI = FastAPI(
+    title="Neimark Fridge API",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+app.include_router(auth_router, prefix="/api/v1")
+app.include_router(users_router, prefix="/api/v1")
+app.include_router(fridges_router, prefix="/api/v1")
+
+
+@app.get("/health", tags=["System"])
 def health_check() -> dict[str, str]:
+    """Проверяет доступность приложения"""
     return {"status": "ok"}
