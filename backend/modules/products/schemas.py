@@ -32,5 +32,4 @@ class ProductCreate(BaseModel):
     def validate_quantity(self) -> Self:
         if self.unit == "pcs" and self.quantity != self.quantity.to_integral_value():
             raise ValueError("Количество должно быть целым числом штук")
-
         return self
