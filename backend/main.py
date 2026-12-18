@@ -9,6 +9,7 @@ from backend.modules.auth.router import router as auth_router
 from backend.modules.fridges.router import router as fridges_router
 from backend.modules.history.router import router as history_router
 from backend.modules.products.router import router as products_router
+from backend.modules.recipes.router import router as recipes_router
 from backend.modules.users.router import router as users_router
 
 
@@ -33,6 +34,7 @@ app.include_router(fridges_router, prefix="/api/v1")
 app.include_router(products_router, prefix="/api/v1")
 app.include_router(history_router, prefix="/api/v1")
 app.include_router(ai_router, prefix="/api/v1")
+app.include_router(recipes_router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["System"])
