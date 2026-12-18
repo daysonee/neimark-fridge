@@ -5,10 +5,12 @@ from backend.modules.deals.schemas import DealCreate, DealRead
 from backend.modules.deals.service import (
     accept_deal,
     cancel_deal,
+    confirm_deal,
     create_deal,
     get_deals,
     get_user_deal,
     reject_deal,
+    withdraw_confirmation,
 )
 
 router = APIRouter(prefix="/deals", tags=["Deals"])
@@ -76,3 +78,29 @@ async def cancel_user_deal(
     """Отменяет сделку"""
 
     return await cancel_deal(session, user.id, deal_id)
+
+
+@router.post("/{deal_id}/confirm")
+async def confirm_user_deal(
+    deal_id: int,
+    user: CurrentUser,
+    session: SessionDep,
+) -> DealRead:
+    """Подтверждает физическую передачу продуктов"""
+
+    return await confirm_deal(session, user.id, deal_id)
+
+
+@router.post("/{deal_id}/withdraw-confirmation")
+async def withdraw_user_confirmation(
+    deal_id: int,
+    user: CurrentUser,
+    session: SessionDep,
+) -> DealRead:
+    """Отзывает подтверждение текущего участника"""
+
+    return await withdraw_confirmation(
+        session,
+        user.id,
+        deal_id,
+    )

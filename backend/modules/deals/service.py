@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -7,8 +7,9 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from backend.models import Deal, DealItem, Product, User
+from backend.models import Deal, DealItem, Debt, Product, User
 from backend.modules.deals.schemas import DealCreate, DealRead
+from backend.modules.history.service import add_history_event
 from backend.modules.products.service import validate_piece_quantity
 
 
@@ -345,4 +346,173 @@ async def cancel_deal(session: AsyncSession, user_id: int, deal_id: int) -> Deal
         for item in deal.items:
             products[item.product_id].reserved_quantity -= item.quantity
     deal.status = "cancelled"
+    return await commit_deal(session, deal)
+
+
+def validate_reserved_products(deal: Deal, products: dict[int, Product]) -> None:
+    """Проверяет зарезервированные продукты перед передачей"""
+
+    today = datetime.now(ZoneInfo("Europe/Moscow")).date()
+    for item in deal.items:
+        product = products[item.product_id]
+        if (
+            product.owner_id != item.sender_id
+            or product.name != item.product_name
+            or product.unit != item.unit
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Данные продукта изменились",
+            )
+        if product.reserved_quantity < item.quantity:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Недостаточный резерв продукта",
+            )
+        if product.quantity < item.quantity:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Недостаточное количество продукта",
+            )
+        if product.expires_on is not None and product.expires_on < today:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Истёк срок годности продукта «{product.name}»",
+            )
+
+
+async def transfer_product(
+    session: AsyncSession,
+    deal: Deal,
+    item: DealItem,
+    product: Product,
+    actor_id: int,
+) -> None:
+    """Передаёт продукт и записывает историю обеих сторон"""
+
+    quantity_before = product.quantity
+    product.quantity -= item.quantity
+    product.reserved_quantity -= item.quantity
+    received_product = Product(
+        owner_id=item.receiver_id,
+        name=product.name,
+        category=product.category,
+        quantity=item.quantity,
+        reserved_quantity=Decimal("0"),
+        unit=product.unit,
+        visibility="private",
+        expires_on=product.expires_on,
+        expiry_source=product.expiry_source,
+        barcode=product.barcode,
+    )
+    session.add(received_product)
+    await session.flush()
+    add_history_event(
+        session=session,
+        product=product,
+        actor_id=actor_id,
+        event_type="transfer_out",
+        quantity_before=quantity_before,
+        counterparty_id=item.receiver_id,
+        comment=f"Передача по сделке №{deal.id} ({deal.deal_type})",
+    )
+    add_history_event(
+        session=session,
+        product=received_product,
+        actor_id=actor_id,
+        event_type="transfer_in",
+        quantity_before=Decimal("0"),
+        counterparty_id=item.sender_id,
+        comment=f"Получение по сделке №{deal.id} ({deal.deal_type})",
+    )
+
+
+def create_debt(session: AsyncSession, deal: Deal, item: DealItem) -> None:
+    """Создаёт задолженность по завершённому одалживанию"""
+
+    debt = Debt(
+        deal_item_id=item.id,
+        fridge_id=deal.fridge_id,
+        creditor_id=item.sender_id,
+        debtor_id=item.receiver_id,
+        product_name=item.product_name,
+        unit=item.unit,
+        original_quantity=item.quantity,
+        remaining_quantity=item.quantity,
+        status="active",
+        due_date=deal.due_date,
+    )
+    session.add(debt)
+
+
+async def confirm_deal(session: AsyncSession, user_id: int, deal_id: int) -> DealRead:
+    """Подтверждает физическую передачу продуктов"""
+
+    deal = await get_user_deal(
+        session,
+        user_id,
+        deal_id,
+        lock=True,
+    )
+
+    if deal.status == "completed":
+        return DealRead.model_validate(deal)
+    if deal.status != "accepted":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Подтвердить можно только принятую сделку",
+        )
+    await validate_deal_members(session, deal)
+    products = await get_locked_products(session, deal)
+    validate_reserved_products(deal, products)
+    if user_id == deal.initiator_id:
+        if deal.initiator_confirmed:
+            return DealRead.model_validate(deal)
+        deal.initiator_confirmed = True
+    else:
+        if deal.recipient_confirmed:
+            return DealRead.model_validate(deal)
+        deal.recipient_confirmed = True
+    if not (deal.initiator_confirmed and deal.recipient_confirmed):
+        return await commit_deal(session, deal)
+    for item in deal.items:
+        product = products[item.product_id]
+        await transfer_product(
+            session=session,
+            deal=deal,
+            item=item,
+            product=product,
+            actor_id=user_id,
+        )
+        if deal.deal_type == "loan":
+            create_debt(
+                session=session,
+                deal=deal,
+                item=item,
+            )
+    deal.status = "completed"
+    deal.completed_at = datetime.now(UTC)
+    return await commit_deal(session, deal)
+
+
+async def withdraw_confirmation(
+    session: AsyncSession, user_id: int, deal_id: int
+) -> DealRead:
+    """Отзывает своё подтверждение до завершения передачи"""
+
+    deal = await get_user_deal(
+        session,
+        user_id,
+        deal_id,
+        lock=True,
+    )
+    if deal.status != "accepted":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Отозвать подтверждение можно только в принятой сделке",
+        )
+    if user_id == deal.initiator_id:
+        deal.initiator_confirmed = False
+    else:
+        deal.recipient_confirmed = False
     return await commit_deal(session, deal)
