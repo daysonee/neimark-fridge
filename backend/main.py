@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from backend.core.database import engine
+from backend.modules.ai.router import router as ai_router
 from backend.modules.auth.router import router as auth_router
 from backend.modules.fridges.router import router as fridges_router
 from backend.modules.history.router import router as history_router
@@ -31,6 +32,7 @@ app.include_router(users_router, prefix="/api/v1")
 app.include_router(fridges_router, prefix="/api/v1")
 app.include_router(products_router, prefix="/api/v1")
 app.include_router(history_router, prefix="/api/v1")
+app.include_router(ai_router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["System"])
