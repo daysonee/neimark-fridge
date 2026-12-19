@@ -1,8 +1,9 @@
 import asyncio
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -75,25 +76,33 @@ def test_notification_keyboard_actions() -> None:
 
 
 def test_drafts_to_products_and_preview() -> None:
+    today = datetime.now(ZoneInfo("Europe/Moscow")).date()
     drafts = [
         ImageProductDraft(
             name="Молоко 3.2%",
             quantity=Decimal("1000"),
             unit="ml",
             category="Молочное",
-            expires_on=date(2026, 12, 25),
+            expires_on=today + timedelta(days=1),
         ),
         ImageProductDraft(
             name="Неизвестный товар",
             quantity=None,
             unit=None,
         ),
+        ImageProductDraft(
+            name="Йогурт",
+            quantity=Decimal("1"),
+            unit="pcs",
+            expires_on=today - timedelta(days=1),
+        ),
     ]
     ready, skipped = drafts_to_products(drafts)
     assert len(ready) == 1
     assert ready[0].name == "Молоко 3.2%"
     assert ready[0].expiry_source == "recognized"
-    assert len(skipped) == 1
+    assert len(skipped) == 2
+    assert "Срок годности" in skipped[1]
 
     preview = format_draft_preview(ready, skipped, ["Уточните цену"])
     assert "Молоко 3.2%" in preview

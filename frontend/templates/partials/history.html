@@ -15,28 +15,37 @@
 </div>
 
 <form
+  id="history-filters"
   hx-get="/app/partials/history"
   hx-target="#app-content"
   hx-swap="innerHTML"
-  class="form-row"
+  style="display:flex;flex-direction:column;gap:8px;"
 >
-  {% if event_type %}
-  <input type="hidden" name="event_type" value="{{ event_type }}" />
-  {% endif %}
-  <input
-    class="input-dark"
-    name="search"
-    value="{{ search or '' }}"
-    placeholder="Поиск по названию продукта..."
-  />
-  <button type="submit" class="btn btn-coral btn-sm">Найти</button>
+  <input type="hidden" name="event_type" value="{{ event_type or '' }}" />
+  <div class="form-row">
+    <label style="flex:1;min-width:0;">С даты
+      <input class="input-dark" type="date" name="date_from" value="{{ date_from or '' }}" />
+    </label>
+    <label style="flex:1;min-width:0;">По дату
+      <input class="input-dark" type="date" name="date_to" value="{{ date_to or '' }}" />
+    </label>
+  </div>
+  <div class="form-row">
+    <input
+      class="input-dark"
+      name="search"
+      value="{{ search or '' }}"
+      placeholder="Поиск по названию продукта..."
+    />
+    <button type="submit" class="btn btn-coral btn-sm">Найти</button>
+  </div>
 </form>
 
-<div class="chip-row">
+<div class="chip-row" hx-include="#history-filters input:not([name='event_type'])">
   <button
     type="button"
     class="chip {% if not event_type %}active{% endif %}"
-    hx-get="/app/partials/history{% if search %}?search={{ search | urlencode }}{% endif %}"
+    hx-get="/app/partials/history"
     hx-target="#app-content"
     hx-swap="innerHTML"
   >Все</button>
@@ -44,14 +53,16 @@
   <button
     type="button"
     class="chip {% if event_type == code %}active{% endif %}"
-    hx-get="/app/partials/history?event_type={{ code }}{% if search %}&search={{ search | urlencode }}{% endif %}"
+    hx-get="/app/partials/history?event_type={{ code }}"
     hx-target="#app-content"
     hx-swap="innerHTML"
   >{{ label }}</button>
   {% endfor %}
 </div>
 
-{% if events %}
+{% if error %}
+  <div class="alert-box alert-err">{{ error }}</div>
+{% elif events %}
   {% for ev in events %}
   <article class="card-white">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
@@ -65,7 +76,7 @@
       · Остаток: {{ ev.quantity_after | qty }} {{ unit_labels[ev.unit] }}
     </div>
     <div style="font-size:11px;color:var(--text-muted-white);">
-      {{ ev.created_at.strftime('%d.%m.%Y %H:%M') }}
+      {{ ev.created_at.astimezone(moscow).strftime('%d.%m.%Y %H:%M') }}
       {% if ev.comment %} · {{ ev.comment }}{% endif %}
     </div>
   </article>

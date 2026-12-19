@@ -228,7 +228,7 @@ async def validate_deal_members(session: AsyncSession, deal: Deal) -> None:
             User.fridge_id == deal.fridge_id,
         )
         .order_by(User.id)
-        .with_for_update()
+        .with_for_update(key_share=True)
     )
 
     result = await session.scalars(statement)

@@ -1,5 +1,5 @@
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Annotated, Any, Literal, cast
@@ -8,6 +8,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from pydantic import ValidationError
 
 from backend.core.dependencies import CurrentUser, SessionDep
 from backend.modules.ai.images import read_image
@@ -27,7 +28,7 @@ from backend.modules.fridges.schemas import (
     MembershipUpdate,
 )
 from backend.modules.history.schemas import HistoryRead
-from backend.modules.history.service import get_history
+from backend.modules.history.service import MOSCOW, get_history
 from backend.modules.presets import service as presets_service
 from backend.modules.presets.schemas import PresetCreate, PresetItemCreate
 from backend.modules.products import service as products_service
@@ -152,7 +153,7 @@ def _render(
             "event_labels": EVENT_LABELS,
             "deal_status_labels": DEAL_STATUS_LABELS,
             "source_labels": SOURCE_LABELS,
-            "today": date.today(),
+            "today": datetime.now(MOSCOW).date(),
             **context,
         },
     )
@@ -188,7 +189,7 @@ async def _render_fridge_page(
     source_for_cats = mine_all if effective_scope == "mine" else block_all
     categories = sorted({p.category for p in source_for_cats if p.category})
 
-    soon_limit = date.today() + timedelta(days=3)
+    soon_limit = datetime.now(MOSCOW).date() + timedelta(days=3)
     expiring_soon = sorted(
         [
             p
@@ -735,34 +736,31 @@ async def partial_add_product_manual(
     visibility: Annotated[str | None, Form()] = None,
     barcode: Annotated[str | None, Form()] = None,
 ) -> HTMLResponse:
+    """Проверяет ручную карточку и сохраняет продукт"""
     try:
         vis: Visibility | None = (
             cast(Visibility, visibility)
             if visibility in {"private", "public"}
             else None
         )
-        exp_date = _parse_date(expires_on)
-        if exp_date is not None:
-            item = ProductCreate(
-                name=name,
-                quantity=_parse_decimal(quantity),
-                unit=unit,
-                category=category or None,
-                expires_on=exp_date,
-                visibility=vis,
-                expiry_source="user",
-                barcode=barcode or None,
-            )
-        else:
-            item = ProductCreate(
-                name=name,
-                quantity=_parse_decimal(quantity),
-                unit=unit,
-                category=category or None,
-                visibility=vis,
-                barcode=barcode or None,
-            )
+        data: dict[str, Any] = {
+            "name": name,
+            "quantity": _parse_decimal(quantity),
+            "unit": unit,
+            "category": category or None,
+            "visibility": vis,
+            "barcode": barcode or None,
+        }
+        if expires_on:
+            data["expires_on"] = expires_on
+        item = ProductCreate.model_validate(data)
         await products_service.create_products(session, user, [item])
+    except ValidationError as exc:
+        error = exc.errors()[0]
+        detail = error.get("ctx", {}).get("error") or error["msg"]
+        return await _render_add_product_page(
+            request, session, user, prefill=data, error=str(detail)
+        )
     except (HTTPException, ValueError) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
         return await _render_add_product_page(
@@ -783,6 +781,8 @@ async def partial_add_product_ai_text(
     user: CurrentUser,
     text: str = Form(...),
 ) -> HTMLResponse:
+    """Распознаёт текст покупок после освобождения соединения с БД"""
+    session.expunge(user)
     await session.rollback()
     try:
         result = await recognize_products(text)
@@ -813,6 +813,7 @@ async def partial_add_product_ai_image(
     file: UploadFile,
     mode: Literal["receipt", "photo"] = Form(default="receipt"),
 ) -> HTMLResponse:
+    session.expunge(user)
     await session.rollback()
     try:
         image = await read_image(file)
@@ -878,6 +879,7 @@ async def partial_lookup_barcode(
     user: CurrentUser,
     code: str = Form(...),
 ) -> HTMLResponse:
+    session.expunge(user)
     await session.rollback()
     try:
         draft = await lookup_barcode(code.strip())
@@ -1486,17 +1488,31 @@ async def partial_history(
     user: CurrentUser,
     event_type: str | None = None,
     search: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
     limit: int = Query(default=50, ge=1, le=100),
 ) -> HTMLResponse:
-    raw_events = await get_history(
-        session,
-        user.id,
-        event_type=event_type or None,
-        search=search or None,
-        limit=limit,
-        offset=0,
-    )
-    events = [HistoryRead.model_validate(ev) for ev in raw_events]
+    """Показывает историю с фильтрами по типу, названию и московским датам"""
+    error = None
+    events: list[HistoryRead] = []
+    try:
+        raw_events = await get_history(
+            session,
+            user.id,
+            event_type=event_type or None,
+            search=search or None,
+            date_from=_parse_date(date_from),
+            date_to=_parse_date(date_to),
+            limit=limit,
+        )
+    except ValueError:
+        error = "Укажите корректные даты"
+    except HTTPException as exc:
+        if exc.status_code != 422:
+            raise
+        error = exc.detail
+    else:
+        events = [HistoryRead.model_validate(ev) for ev in raw_events]
     return _render(
         request,
         "partials/history.html",
@@ -1505,5 +1521,9 @@ async def partial_history(
             "events": events,
             "event_type": event_type,
             "search": search,
+            "date_from": date_from,
+            "date_to": date_to,
+            "moscow": MOSCOW,
+            "error": error,
         },
     )

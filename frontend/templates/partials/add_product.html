@@ -196,15 +196,15 @@
       </div>
       <div style="flex:1;">
         <label class="form-label">Срок годности</label>
-        <input class="input-light" name="expires_on" type="date" />
+        <input class="input-light" name="expires_on" type="date" min="{{ today.isoformat() }}" />
       </div>
     </div>
     <div>
       <label class="form-label">Видимость</label>
       <select name="visibility" class="select-light">
         <option value="">По умолчанию из настроек</option>
-        <option value="private">Приватный</option>
-        <option value="public">Публичный для блока</option>
+        <option value="private" {% if prefill and prefill.visibility == 'private' %}selected{% endif %}>Приватный</option>
+        <option value="public" {% if prefill and prefill.visibility == 'public' %}selected{% endif %}>Публичный для блока</option>
       </select>
     </div>
     {% if prefill and prefill.barcode %}
