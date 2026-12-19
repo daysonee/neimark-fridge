@@ -1,13 +1,14 @@
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Literal
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.models import Product, User
+from backend.models import HistoryEvent, Product, User
 from backend.modules.fridges.service import get_locked_user
 from backend.modules.history.service import add_history_event
 from backend.modules.products.schemas import (
@@ -268,10 +269,33 @@ async def update_product(
 
 
 async def consume_product(
-    session: AsyncSession, user: User, product_id: int, data: ProductConsume
+    session: AsyncSession,
+    user: User,
+    product_id: int,
+    data: ProductConsume,
+    operation_id: UUID,
 ) -> ProductRead:
-    """Списывает продукт полностью или частично"""
+    """Списывает продукт и возвращает текущий остаток при повторе операции"""
     product = await get_owned_product(session, user.id, product_id, lock=True)
+
+    statement = select(HistoryEvent).where(
+        HistoryEvent.user_id == user.id,
+        HistoryEvent.product_id == product.id,
+        HistoryEvent.operation_id == operation_id,
+    )
+    previous = await session.scalar(statement)
+    if previous is not None:
+        if (
+            previous.operation_mode != data.mode
+            or previous.event_type != data.reason
+            or previous.comment != data.comment
+            or (data.mode == "partial" and data.quantity != -previous.quantity_delta)
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Ключ списания уже использован с другими параметрами",
+            )
+        return product_to_read(product, user)
 
     if product.quantity == 0:
         raise HTTPException(status_code=409, detail="Продукт уже списан")
@@ -295,6 +319,8 @@ async def consume_product(
         event_type=data.reason,
         quantity_before=quantity_before,
         comment=data.comment,
+        operation_id=operation_id,
+        operation_mode=data.mode,
     )
     await session.flush()
     await session.refresh(product)

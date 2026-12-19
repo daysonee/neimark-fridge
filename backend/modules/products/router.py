@@ -1,6 +1,7 @@
 from typing import Annotated, Literal
+from uuid import UUID
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Header, Query, status
 
 from backend.core.dependencies import CurrentUser, SessionDep
 from backend.modules.history.schemas import HistoryRead
@@ -82,9 +83,10 @@ async def consume_product(
     data: ProductConsume,
     session: SessionDep,
     user: CurrentUser,
+    operation_id: Annotated[UUID, Header(alias="Idempotency-Key")],
 ) -> ProductRead:
-    """Списывает продукт"""
-    return await service.consume_product(session, user, product_id, data)
+    """Списывает продукт один раз для каждого ключа операции в пределах партии"""
+    return await service.consume_product(session, user, product_id, data, operation_id)
 
 
 @router.post("/{product_id}/adjust")

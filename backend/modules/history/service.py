@@ -1,4 +1,5 @@
 from decimal import Decimal
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,6 +15,8 @@ def add_history_event(
     quantity_before: Decimal,
     comment: str | None = None,
     counterparty_id: int | None = None,
+    operation_id: UUID | None = None,
+    operation_mode: str | None = None,
 ) -> HistoryEvent:
     """Добавляет событие истории в текущую транзакцию"""
     event = HistoryEvent(
@@ -28,6 +31,8 @@ def add_history_event(
         quantity_after=product.quantity,
         quantity_delta=product.quantity - quantity_before,
         comment=comment,
+        operation_id=operation_id,
+        operation_mode=operation_mode,
     )
 
     session.add(event)

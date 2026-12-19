@@ -1,5 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
+from uuid import UUID
 
 from sqlalchemy import (
     BigInteger,
@@ -10,6 +11,8 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
+    Uuid,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -35,6 +38,12 @@ class HistoryEvent(Base):
             "ix_history_user_created",
             "user_id",
             "created_at",
+        ),
+        UniqueConstraint(
+            "user_id",
+            "product_id",
+            "operation_id",
+            name="uq_history_product_operation",
         ),
     )
 
@@ -63,6 +72,8 @@ class HistoryEvent(Base):
     quantity_after: Mapped[Decimal] = mapped_column(Numeric(14, 3))
     quantity_delta: Mapped[Decimal] = mapped_column(Numeric(14, 3))
     comment: Mapped[str | None] = mapped_column(Text)
+    operation_id: Mapped[UUID | None] = mapped_column(Uuid)
+    operation_mode: Mapped[str | None] = mapped_column(String(10))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
