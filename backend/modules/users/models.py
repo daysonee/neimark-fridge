@@ -1,7 +1,16 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, String, func
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.core.database import Base
@@ -29,3 +38,46 @@ class User(Base):
         back_populates="members",
         lazy="raise",
     )
+
+
+class UserSettings(Base):
+    """Персональные настройки пользователя"""
+
+    __tablename__ = "user_settings"
+    __table_args__ = (
+        CheckConstraint(
+            "default_visibility IN ('private', 'public')",
+            name="ck_user_settings_default_visibility",
+        ),
+        CheckConstraint(
+            "default_expiry_days BETWEEN 1 AND 365",
+            name="ck_user_settings_default_expiry_days",
+        ),
+        CheckConstraint("servings BETWEEN 1 AND 6", name="ck_user_settings_servings"),
+        CheckConstraint(
+            "max_cooking_minutes BETWEEN 5 AND 180",
+            name="ck_user_settings_max_cooking_minutes",
+        ),
+        CheckConstraint(
+            "expiry_notification_days BETWEEN 0 AND 30",
+            name="ck_user_settings_expiry_notification_days",
+        ),
+    )
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    default_visibility: Mapped[str] = mapped_column(
+        String(10), server_default="private"
+    )
+    default_expiry_days: Mapped[int | None] = mapped_column(Integer)
+    allow_neighbor_products: Mapped[bool] = mapped_column(
+        Boolean, server_default="false"
+    )
+    allow_extra_purchases: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    prioritize_expiring: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    servings: Mapped[int] = mapped_column(Integer, server_default="1")
+    max_cooking_minutes: Mapped[int] = mapped_column(Integer, server_default="60")
+    notify_expiry: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    notify_deals: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    notify_debt_returns: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    expiry_notification_days: Mapped[int] = mapped_column(Integer, server_default="2")

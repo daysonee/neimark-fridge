@@ -15,6 +15,8 @@ def test_full_product() -> None:
         "category": "dairy",
         "expires_on": "2026-12-25",
         "visibility": "private",
+        "expiry_source": "user",
+        "barcode": None,
     }
 
     product = ProductCreate.model_validate(data)

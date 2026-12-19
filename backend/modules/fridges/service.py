@@ -13,7 +13,7 @@ async def get_locked_user(session: AsyncSession, user_id: int) -> User:
     statement = (
         select(User)
         .where(User.id == user_id)
-        .with_for_update()
+        .with_for_update(key_share=True)
         .execution_options(populate_existing=True)
     )
     user = await session.scalar(statement)
@@ -23,6 +23,17 @@ async def get_locked_user(session: AsyncSession, user_id: int) -> User:
             status_code=status.HTTP_404_NOT_FOUND, detail="Пользователь не найден"
         )
     return user
+
+
+async def lock_fridge(session: AsyncSession, fridge_id: int) -> None:
+    """Блокирует создание новых сделок на время выхода участника"""
+    statement = (
+        select(Fridge.id).where(Fridge.id == fridge_id).with_for_update(key_share=True)
+    )
+    if await session.scalar(statement) is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Холодильник не найден"
+        )
 
 
 async def create_fridge(

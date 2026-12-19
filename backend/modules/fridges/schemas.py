@@ -2,6 +2,9 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.modules.deals.schemas import DealRead
+from backend.modules.debts.schemas import DebtDetailRead
+
 
 class FridgeCreate(BaseModel):
     """Данные для создания общего холодильника"""
@@ -32,3 +35,36 @@ class FridgeInvite(BaseModel):
     """Код приглашения в холодильник"""
 
     code: str
+
+
+class MembershipUpdate(BaseModel):
+    """Изменение номера комнаты"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    room: str = Field(min_length=1, max_length=20)
+
+
+class LeavePreview(BaseModel):
+    """Последствия выхода из холодильника"""
+
+    model_config = ConfigDict(extra="forbid")
+    fridge_id: int
+    deals: list[DealRead]
+    debts: list[DebtDetailRead]
+
+
+class LeaveRequest(BaseModel):
+    """Подтверждение выхода после просмотра сделок и долгов"""
+
+    model_config = ConfigDict(extra="forbid")
+    confirm: bool = Field(strict=True)
+    preview: LeavePreview
+
+
+class LeaveResponse(BaseModel):
+    """Результат выхода из холодильника"""
+
+    message: str
+    cancelled_deals: int
+    annulled_debts: int
+    hidden_products: int

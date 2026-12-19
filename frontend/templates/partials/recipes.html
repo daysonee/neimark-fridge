@@ -1,0 +1,161 @@
+<script>setActiveTab("recipes");</script>
+
+{% if message %}
+<div class="alert-box alert-ok">{{ message }}</div>
+{% endif %}
+{% if error %}
+<div class="alert-box alert-err">{{ error }}</div>
+{% endif %}
+
+<div class="section-header">
+  <div class="neimark-heading">
+    <span style="color:var(--brand-coral);font-family:monospace;font-size:18px;">&gt;&gt;</span>
+    <span class="neimark-heading-text">ИИ-Рецепты</span>
+  </div>
+  <span class="badge badge-muted">Сохранённые ({{ saved_recipes | length }})</span>
+</div>
+
+<section class="card-dark-ai">
+  <span class="ai-corner-square"></span>
+  <div style="font-size:14px;font-weight:700;color:var(--brand-coral);">Параметры генерации</div>
+  <form
+    hx-post="/app/partials/recipes/generate"
+    hx-target="#app-content"
+    hx-swap="innerHTML"
+    style="display:flex;flex-direction:column;gap:10px;"
+  >
+    <div style="display:flex;flex-wrap:wrap;gap:8px;">
+      <label class="chip chip-coral" style="display:inline-flex;align-items:center;gap:5px;">
+        <input type="checkbox" name="prioritize_expiring" value="true" {% if settings.prioritize_expiring %}checked{% endif %} />
+        Скорые сроки
+      </label>
+      {% if user.fridge_id %}
+      <label class="chip chip-periwinkle" style="display:inline-flex;align-items:center;gap:5px;">
+        <input type="checkbox" name="allow_neighbor_products" value="true" {% if settings.allow_neighbor_products %}checked{% endif %} />
+        Продукты соседей
+      </label>
+      {% endif %}
+      <label class="chip" style="display:inline-flex;align-items:center;gap:5px;">
+        <input type="checkbox" name="allow_extra_purchases" value="true" {% if settings.allow_extra_purchases %}checked{% endif %} />
+        + Докупить
+      </label>
+    </div>
+
+    <div class="form-row">
+      <div style="flex:1;">
+        <label class="form-label-dark">Макс. минут</label>
+        <input
+          class="input-dark"
+          type="number"
+          name="max_cooking_minutes"
+          min="5"
+          max="180"
+          value="{{ settings.max_cooking_minutes }}"
+        />
+      </div>
+      <div style="flex:1;">
+        <label class="form-label-dark">Порций</label>
+        <input
+          class="input-dark"
+          type="number"
+          name="servings"
+          min="1"
+          max="6"
+          value="{{ settings.servings }}"
+        />
+      </div>
+    </div>
+
+    <button type="submit" class="btn btn-coral btn-block">✦ Подобрать рецепт через GigaChat</button>
+  </form>
+</section>
+
+{% if generated %}
+<article class="card-white">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+    <span class="badge badge-dark">✦ Подобрано ИИ</span>
+    <span style="font-size:12px;font-weight:600;color:var(--text-muted-white);">
+      {{ generated.cooking_minutes }} мин · {{ generated.servings }} порц.
+    </span>
+  </div>
+  <h3 style="font-size:18px;font-weight:700;color:var(--brand-coral);">{{ generated.title }}</h3>
+  <div class="divider-light"></div>
+
+  <div style="font-weight:700;font-size:14px;">Ингредиенты:</div>
+  {% for ing in generated.ingredients %}
+  <div class="ingredient-row">
+    <span style="font-size:13px;">
+      {{ ing.name }} · {{ ing.quantity.normalize() }} {{ unit_labels[ing.unit] }}
+    </span>
+    {% if ing.status == 'own' %}
+      <span class="badge badge-ok">Есть у меня</span>
+    {% elif ing.status == 'neighbor_request' %}
+      <form
+        hx-post="/app/partials/deals/create"
+        hx-target="#app-content"
+        hx-swap="innerHTML"
+      >
+        <input type="hidden" name="product_id" value="{{ ing.product_id }}" />
+        <input type="hidden" name="deal_type" value="loan" />
+        <input type="hidden" name="quantity" value="{{ ing.quantity.normalize() }}" />
+        <button type="submit" class="badge badge-public" style="border:none;cursor:pointer;">Запросить</button>
+      </form>
+    {% else %}
+      <form
+        hx-post="/app/partials/shopping/add"
+        hx-target="#app-content"
+        hx-swap="innerHTML"
+      >
+        <input type="hidden" name="name" value="{{ ing.name }}" />
+        <input type="hidden" name="quantity" value="{{ ing.quantity.normalize() }}" />
+        <input type="hidden" name="unit" value="{{ ing.unit }}" />
+        <input type="hidden" name="source" value="recipe" />
+        <button type="submit" class="badge badge-warn" style="border:none;cursor:pointer;">+ В покупки</button>
+      </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+
+  <div class="divider-light"></div>
+  <div style="font-weight:700;font-size:14px;">Шаги приготовления:</div>
+  <ol style="padding-left:18px;font-size:13px;color:var(--text-muted-white);display:flex;flex-direction:column;gap:4px;">
+    {% for step in generated.steps %}
+    <li>{{ step }}</li>
+    {% endfor %}
+  </ol>
+
+  <form
+    hx-post="/app/partials/recipes/save"
+    hx-target="#app-content"
+    hx-swap="innerHTML"
+  >
+    <input type="hidden" name="payload_json" value="{{ generated_json }}" />
+    <button type="submit" class="btn btn-coral btn-block">Сохранить рецепт</button>
+  </form>
+</article>
+{% endif %}
+
+{% if saved_recipes %}
+  <div style="font-size:13px;font-weight:700;color:var(--text-muted-dark);margin-top:4px;">
+    Сохранённые рецепты
+  </div>
+  {% for recipe in saved_recipes %}
+  <article class="card-dark">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <div>
+        <div style="font-weight:700;font-size:15px;">{{ recipe.title }}</div>
+        <div style="font-size:12px;color:var(--status-ok);">
+          {{ recipe.cooking_minutes }} мин · {{ recipe.servings }} порц.
+        </div>
+      </div>
+      <form
+        hx-post="/app/partials/recipes/{{ recipe.id }}/cook"
+        hx-target="#app-content"
+        hx-swap="innerHTML"
+      >
+        <button type="submit" class="btn btn-coral btn-sm">Приготовлено →</button>
+      </form>
+    </div>
+  </article>
+  {% endfor %}
+{% endif %}

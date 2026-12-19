@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>НЕЙМАРК · Виртуальный холодильник</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Montserrat:wght@600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/static/css/neimark.css" />
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="tg-topbar">
+      <button type="button" class="tg-topbar-action" onclick="closeMiniApp()">Закрыть</button>
+      <div class="tg-topbar-title">
+        <div class="tg-topbar-brand">НЕЙМАРК <span>· Холодильник</span></div>
+        <div class="tg-topbar-sub">мини-приложение кампуса</div>
+      </div>
+      <button
+        type="button"
+        class="tg-topbar-dots"
+        aria-label="Профиль"
+        onclick="navigateTab('profile', '/app/partials/profile')"
+      >•••</button>
+    </header>
+
+    <main id="app-content" class="app-content">
+      <div class="card-dark" id="auth-loading">
+        <div class="neimark-heading">
+          <span class="neimark-heading-text">НЕЙМАРК</span>
+        </div>
+        <p style="color: var(--text-muted-dark);">Подключаемся к вашему профилю Telegram...</p>
+      </div>
+    </main>
+
+    <nav class="bottom-nav" id="bottom-nav" style="display: none;">
+      <button type="button" class="nav-item active" data-tab="fridge" onclick="navigateTab('fridge', '/app/partials/fridge')">
+        <span class="nav-icon-wrap">❄</span>
+        <span>Холодильник</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="exchange" onclick="navigateTab('exchange', '/app/partials/exchange')">
+        <span class="nav-icon-wrap">⇄</span>
+        <span>Обмен</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="recipes" onclick="navigateTab('recipes', '/app/partials/recipes')">
+        <span class="nav-icon-wrap">✦</span>
+        <span>Рецепты</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="shopping" onclick="navigateTab('shopping', '/app/partials/shopping')">
+        <span class="nav-icon-wrap">✓</span>
+        <span>Покупки</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="profile" onclick="navigateTab('profile', '/app/partials/profile')">
+        <span class="nav-icon-wrap">●</span>
+        <span>Профиль</span>
+      </button>
+    </nav>
+  </div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      if (tg.setHeaderColor) tg.setHeaderColor("#141A21");
+      if (tg.setBackgroundColor) tg.setBackgroundColor("#141A21");
+    }
+
+    function closeMiniApp() {
+      if (tg && tg.close) {
+        tg.close();
+      }
+    }
+
+    function getToken() {
+      return sessionStorage.getItem("neimark_jwt") || "";
+    }
+
+    function setActiveTab(tab) {
+      const nav = document.getElementById("bottom-nav");
+      if (!nav) return;
+      nav.style.display = tab === "onboarding" ? "none" : "grid";
+      nav.querySelectorAll(".nav-item").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.tab === tab);
+      });
+    }
+
+    function navigateTab(tab, url) {
+      setActiveTab(tab);
+      htmx.ajax("GET", url, { target: "#app-content", swap: "innerHTML" });
+    }
+
+    document.body.addEventListener("htmx:configRequest", function (evt) {
+      const token = getToken();
+      if (token) {
+        evt.detail.headers["Authorization"] = "Bearer " + token;
+      }
+      if (!evt.detail.headers["Idempotency-Key"] && window.crypto && crypto.randomUUID) {
+        evt.detail.headers["Idempotency-Key"] = crypto.randomUUID();
+      }
+    });
+
+    async function bootstrapApp() {
+      const params = new URLSearchParams(window.location.search);
+      const invite = params.get("invite") || "";
+      let token = getToken();
+
+      if (!token && tg && tg.initData) {
+        try {
+          const res = await fetch("/api/v1/auth/telegram", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ init_data: tg.initData }),
+          });
+          if (res.ok) {
+            const payload = await res.json();
+            token = payload.access_token;
+            sessionStorage.setItem("neimark_jwt", token);
+          }
+        } catch (err) {
+          console.error("Auth error:", err);
+        }
+      }
+
+      if (!token) {
+        const container = document.getElementById("app-content");
+        container.innerHTML = `
+          <div class="card-dark-coral">
+            <div style="font-weight:700;color:var(--brand-coral);">Запуск вне Telegram</div>
+            <p style="color:var(--text-muted-dark);font-size:13px;">
+              Откройте приложение через Telegram-бота (<code>/start</code>), чтобы авторизоваться автоматически.
+              Для локальной отладки можно вставить JWT-токен ниже:
+            </p>
+            <input id="dev-jwt-input" class="input-dark" placeholder="Bearer JWT token" />
+            <button class="btn btn-coral btn-block" onclick="saveDevToken()">Войти по токену</button>
+          </div>
+        `;
+        return;
+      }
+
+      const startUrl = invite
+        ? "/app/partials/onboarding?invite=" + encodeURIComponent(invite)
+        : "/app/partials/home";
+      htmx.ajax("GET", startUrl, { target: "#app-content", swap: "innerHTML" });
+    }
+
+    function saveDevToken() {
+      const val = (document.getElementById("dev-jwt-input").value || "").trim();
+      if (!val) return;
+      sessionStorage.setItem("neimark_jwt", val);
+      htmx.ajax("GET", "/app/partials/home", { target: "#app-content", swap: "innerHTML" });
+    }
+
+    document.addEventListener("DOMContentLoaded", bootstrapApp);
+  </script>
+</body>
+</html>
