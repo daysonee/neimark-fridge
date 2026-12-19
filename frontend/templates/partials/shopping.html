@@ -116,11 +116,11 @@
       >
         <span style="margin-right:6px;">{% if item.purchased %}☑{% else %}☐{% endif %}</span>
         <span {% if item.purchased %}style="text-decoration:line-through;color:var(--text-muted-white);"{% endif %}>
-          <b>{{ item.name }}</b> · {{ item.quantity.normalize() }} {{ unit_labels[item.unit] }}
+          <b>{{ item.name }}</b> · {{ item.quantity | qty }} {{ unit_labels[item.unit] }}
         </span>
       </button>
     </form>
-    <span class="badge badge-private">{{ item.source }}</span>
+    <span class="badge badge-private">{{ source_labels.get(item.source, item.source) }}</span>
     <button
       type="button"
       class="btn btn-sm"

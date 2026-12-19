@@ -26,7 +26,7 @@
   <button
     type="button"
     class="btn btn-periwinkle btn-sm"
-    onclick="navigator.clipboard && navigator.clipboard.writeText('{{ invite_code }}'); alert('Код приглашения: {{ invite_code }}')"
+    onclick="copyInviteCode(this, '{{ invite_code }}')"
   >Инвайт</button>
   {% else %}
   <button
@@ -161,7 +161,7 @@
   <div style="font-weight:700;font-size:14px;">Участники блока · Инвайт: <code>{{ invite_code }}</code></div>
   {% for m in members %}
   <div style="font-size:13px;color:var(--text-muted-dark);">
-    → {{ m.name }}{% if m.room %} · комн. {{ m.room }}{% endif %}
+    → <span style="color:var(--text-on-dark);font-weight:600;">{{ m.name }}</span>{% if m.id == user.id %} <span style="color:var(--brand-coral);">(вы)</span>{% endif %}{% if m.room %} · комн. {{ m.room }}{% endif %}
   </div>
   {% endfor %}
   <form

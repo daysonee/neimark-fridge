@@ -10,16 +10,11 @@ from pydantic import ValidationError
 from backend.modules.ai.schemas import ImageProductDraft, ProductDraft
 from backend.modules.products.schemas import ProductCreate
 from bot.api_client import BackendAPIError, BackendClient
+from bot.formatting import format_qty, format_unit
 from bot.handlers.start import to_telegram_user
-from bot.keyboards import build_draft_confirm_keyboard
+from bot.keyboards import build_draft_confirm_keyboard, build_post_add_keyboard
 
 router = Router(name="recognition")
-
-UNIT_LABELS: dict[str, str] = {
-    "g": "г",
-    "ml": "мл",
-    "pcs": "шт",
-}
 
 
 class DraftConfirmState(StatesGroup):
@@ -79,8 +74,8 @@ def format_draft_preview(
 
     if ready:
         for index, item in enumerate(ready, start=1):
-            qty = item.quantity.normalize()
-            unit_label = UNIT_LABELS.get(item.unit, item.unit)
+            qty = format_qty(item.quantity)
+            unit_label = format_unit(item.unit)
             parts = [f"{index}. <b>{item.name}</b> — {qty} {unit_label}"]
             if item.category:
                 parts.append(f"({item.category})")
@@ -219,7 +214,8 @@ async def handle_draft_confirm(
     names = ", ".join(item.name for item in created)
     if isinstance(callback.message, Message):
         await callback.message.edit_text(
-            f"Добавлено в холодильник ({len(created)} шт.): <b>{names}</b>"
+            f"✅ Добавлено в холодильник ({len(created)} шт.): <b>{names}</b>",
+            reply_markup=build_post_add_keyboard(),
         )
     await callback.answer("Продукты добавлены!")
 

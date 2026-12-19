@@ -66,14 +66,14 @@
   {% for ev in events %}
   <article class="card-white">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-      <div style="font-weight:700;font-size:15px;">{{ ev.product_name }}</div>
+      <div style="font-weight:700;font-size:15px;overflow-wrap:anywhere;">{{ ev.product_name }}</div>
       <span class="badge {% if ev.event_type == 'added' or ev.event_type == 'transfer_in' %}badge-ok{% elif ev.event_type == 'discarded' %}badge-danger{% else %}badge-warn{% endif %}">
         {{ event_labels.get(ev.event_type, ev.event_type) }}
       </span>
     </div>
     <div style="font-size:13px;color:var(--text-muted-white);">
-      Изменение: <b>{{ '+' if ev.quantity_delta > 0 else '' }}{{ ev.quantity_delta.normalize() }} {{ unit_labels[ev.unit] }}</b>
-      · Остаток: {{ ev.quantity_after.normalize() }} {{ unit_labels[ev.unit] }}
+      Изменение: <b>{{ '+' if ev.quantity_delta > 0 else '' }}{{ ev.quantity_delta | qty }} {{ unit_labels[ev.unit] }}</b>
+      · Остаток: {{ ev.quantity_after | qty }} {{ unit_labels[ev.unit] }}
     </div>
     <div style="font-size:11px;color:var(--text-muted-white);">
       {{ ev.created_at.astimezone(moscow).strftime('%d.%m.%Y %H:%M') }}

@@ -2,6 +2,9 @@
 
 Telegram Mini App и Telegram-бот для учёта личных продуктов в общем холодильнике общежития, обмена с соседями, контроля долгов и генерации рецептов с помощью GigaChat. Весь проект написан на **Python** (модульный монолит).
 
+- 🌐 **Telegram Mini App**: `http://127.0.0.1:8000/app` *(или публичный `MINI_APP_URL`)*
+- 🤖 **Telegram-бот**: [@neimark_fridge_bot](https://t.me/neimark_fridge_bot)
+
 ## Технологический стек
 
 - **Backend API**: Python 3.12+, FastAPI, SQLAlchemy (async), Alembic, PostgreSQL, Pydantic, HTTPX

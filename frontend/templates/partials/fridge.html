@@ -80,16 +80,27 @@
 {% if expiring_soon %}
 <div class="card-dark-coral">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-    <div style="font-size:13px;font-weight:700;color:var(--brand-coral);">→ Скоро истекает срок</div>
+    <div style="font-size:13px;font-weight:700;color:var(--brand-coral);">→ Контроль сроков ({{ expiring_soon | length }})</div>
     <button
       type="button"
       style="background:none;border:none;color:var(--brand-periwinkle);font-size:12px;font-weight:600;cursor:pointer;"
       onclick="navigateTab('recipes', '/app/partials/recipes')"
     >Рецепты →</button>
   </div>
+  {% set first_exp = expiring_soon[0] %}
+  {% set first_days = (first_exp.expires_on - today).days %}
   <div style="font-size:13px;color:var(--text-on-dark);">
-    {{ expiring_soon[0].name }} ({{ expiring_soon[0].available_quantity.normalize() }} {{ unit_labels[expiring_soon[0].unit] }})
-    — годно до {{ expiring_soon[0].expires_on.strftime('%d.%m') }}
+    <b>{{ first_exp.name }}</b> ({{ first_exp.available_quantity | qty }} {{ unit_labels[first_exp.unit] }}) —
+    {% if first_days < 0 %}
+      <span style="color:var(--status-danger);">просрочено ({{ first_exp.expires_on.strftime('%d.%m') }})</span>
+    {% elif first_days == 0 %}
+      <span style="color:var(--brand-coral);">истекает сегодня</span>
+    {% else %}
+      годно до {{ first_exp.expires_on.strftime('%d.%m') }}
+    {% endif %}
+    {% if (expiring_soon | length) > 1 %}
+      <span style="color:var(--text-muted-dark);">· ещё {{ (expiring_soon | length) - 1 }}</span>
+    {% endif %}
   </div>
 </div>
 {% endif %}
@@ -102,9 +113,9 @@
         <div class="product-name">{{ product.name }}</div>
         <div class="product-meta">
           {{ product.category or 'Без категории' }} ·
-          {{ product.available_quantity.normalize() }} {{ unit_labels[product.unit] }}
+          <b>{{ product.available_quantity | qty }} {{ unit_labels[product.unit] }}</b>
           {% if product.reserved_quantity > 0 %}
-            (резерв {{ product.reserved_quantity.normalize() }})
+            (резерв {{ product.reserved_quantity | qty }})
           {% endif %}
           {% if scope == 'block' %}
             · {{ product.owner_name }}{% if product.room %} (комн. {{ product.room }}){% endif %}
@@ -124,17 +135,17 @@
         {% else %}
         <button
           type="button"
-          class="btn btn-dark btn-sm"
+          class="btn btn-soft-light btn-sm"
           hx-post="/app/partials/products/{{ product.id }}/consume-full"
           hx-target="#app-content"
           hx-swap="innerHTML"
-        >Списать</button>
+        >✓ Списать всё</button>
         {% endif %}
       {% else %}
         <button
           type="button"
           class="btn btn-periwinkle btn-sm"
-          onclick="document.getElementById('req-form-{{ product.id }}').style.display='flex'"
+          onclick="const f=document.getElementById('req-form-{{ product.id }}');f.style.display=f.style.display==='none'?'flex':'none'"
         >Запросить</button>
       {% endif %}
     </div>
@@ -179,7 +190,7 @@
         class="badge badge-dark"
         style="border:none;cursor:pointer;"
         onclick="const p=document.getElementById('ops-panel-{{ product.id }}');p.style.display=p.style.display==='none'?'flex':'none'"
-      >⚙ Списать / Изменить</button>
+      >⚙ Частично / Остаток</button>
       {% endif %}
     </div>
 
@@ -198,9 +209,9 @@
           class="input-light"
           name="quantity"
           type="number"
-          step="{% if product.unit == 'pcs' %}1{% else %}0.1{% endif %}"
+          step="{% if product.unit == 'pcs' %}1{% else %}any{% endif %}"
           min="{% if product.unit == 'pcs' %}1{% else %}0.1{% endif %}"
-          max="{{ product.available_quantity }}"
+          max="{{ product.available_quantity | qty }}"
           placeholder="Кол-во ({{ unit_labels[product.unit] }})"
           required
         />
@@ -220,9 +231,9 @@
           class="input-light"
           name="remaining_quantity"
           type="number"
-          step="{% if product.unit == 'pcs' %}1{% else %}0.1{% endif %}"
+          step="{% if product.unit == 'pcs' %}1{% else %}any{% endif %}"
           min="0"
-          value="{{ product.quantity.normalize() }}"
+          value="{{ product.quantity | qty }}"
           placeholder="Фактический остаток"
           required
         />
@@ -256,10 +267,10 @@
           class="input-light"
           name="quantity"
           type="number"
-          step="{% if product.unit == 'pcs' %}1{% else %}0.1{% endif %}"
+          step="{% if product.unit == 'pcs' %}1{% else %}any{% endif %}"
           min="{% if product.unit == 'pcs' %}1{% else %}0.1{% endif %}"
-          max="{{ product.available_quantity }}"
-          value="{% if product.unit == 'pcs' %}1{% else %}{{ product.available_quantity.normalize() }}{% endif %}"
+          max="{{ product.available_quantity | qty }}"
+          value="{% if product.unit == 'pcs' %}1{% else %}{{ product.available_quantity | qty }}{% endif %}"
           required
           style="max-width:110px;"
         />
@@ -269,7 +280,7 @@
         <select name="offered_product_id" class="select-light">
           <option value="">Мой продукт взамен...</option>
           {% for mp in mine_products %}
-          <option value="{{ mp.id }}">{{ mp.name }} ({{ mp.available_quantity.normalize() }} {{ unit_labels[mp.unit] }})</option>
+          <option value="{{ mp.id }}">{{ mp.name }} ({{ mp.available_quantity | qty }} {{ unit_labels[mp.unit] }})</option>
           {% endfor %}
         </select>
         <input

@@ -5,6 +5,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.types import BotCommand
 
 from bot.api_client import BackendClient
 from bot.config import BotSettings, bot_settings
@@ -17,13 +18,31 @@ logger = logging.getLogger(__name__)
 def create_dispatcher(
     api_client: BackendClient,
     mini_app_url: str,
+    bot_username: str = "neimark_fridge_bot",
 ) -> Dispatcher:
     """Создаёт и настраивает Dispatcher Aiogram."""
     dispatcher = Dispatcher(storage=MemoryStorage())
     dispatcher["api_client"] = api_client
     dispatcher["mini_app_url"] = mini_app_url
+    dispatcher["bot_username"] = bot_username
     dispatcher.include_router(build_root_router())
     return dispatcher
+
+
+def build_bot_descriptions(mini_app_url: str) -> tuple[str, str]:
+    """Формирует полное и краткое описание профиля бота со ссылкой на Mini App."""
+    app_url = mini_app_url.strip()
+    url_block = f"\n\n🌐 Mini App: {app_url}" if app_url else ""
+    description = (
+        "НЕЙМАРК · Виртуальный холодильник ИТ-Кампуса.\n"
+        "Учёт продуктов, контроль сроков годности, общие блоки и комнаты по инвайту, "
+        f"обмен и долги с соседями, списки покупок и ИИ-рецепты GigaChat.{url_block}"
+    )[:512]
+    short_suffix = f" · Mini App: {app_url}" if app_url else ""
+    short_description = (
+        f"Виртуальный холодильник кампуса НЕЙМАРК{short_suffix}"
+    )[:120]
+    return description, short_description
 
 
 async def run_bot(settings: BotSettings = bot_settings) -> None:
@@ -60,6 +79,27 @@ async def run_bot(settings: BotSettings = bot_settings) -> None:
     )
 
     try:
+        me = await bot.get_me()
+        if me.username:
+            dispatcher["bot_username"] = me.username
+        description, short_description = build_bot_descriptions(
+            settings.mini_app_url
+        )
+        await bot.set_my_description(description=description)
+        await bot.set_my_short_description(short_description=short_description)
+        await bot.set_my_commands(
+            [
+                BotCommand(command="start", description="Запуск и главное меню"),
+                BotCommand(command="menu", description="Показать кнопки внизу чата"),
+                BotCommand(command="fridge", description="Мои продукты"),
+                BotCommand(command="expiry", description="Сроки годности"),
+                BotCommand(command="shopping", description="Список покупок"),
+                BotCommand(command="deals", description="Сделки и долги"),
+                BotCommand(command="recipe", description="Подобрать ИИ-рецепт"),
+                BotCommand(command="block", description="Мой блок и инвайт-код"),
+                BotCommand(command="help", description="Справка по командам"),
+            ]
+        )
         logger.info("Запуск Telegram-бота НЕЙМАРК Холодильник...")
         await dispatcher.start_polling(bot)
     finally:
