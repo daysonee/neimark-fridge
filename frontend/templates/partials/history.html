@@ -1,0 +1,72 @@
+<script>setActiveTab("profile");</script>
+
+<div class="section-header">
+  <div class="neimark-heading">
+    <span style="color:var(--brand-coral);font-family:monospace;font-size:18px;">&gt;&gt;</span>
+    <span class="neimark-heading-text">История операций</span>
+  </div>
+  <button
+    type="button"
+    class="btn btn-surface btn-sm"
+    hx-get="/app/partials/fridge"
+    hx-target="#app-content"
+    hx-swap="innerHTML"
+  >← Назад</button>
+</div>
+
+<form
+  hx-get="/app/partials/history"
+  hx-target="#app-content"
+  hx-swap="innerHTML"
+  class="form-row"
+>
+  <input
+    class="input-dark"
+    name="search"
+    value="{{ search or '' }}"
+    placeholder="Поиск по названию продукта..."
+  />
+  <button type="submit" class="btn btn-coral btn-sm">Найти</button>
+</form>
+
+<div class="chip-row">
+  <button
+    type="button"
+    class="chip {% if not event_type %}active{% endif %}"
+    hx-get="/app/partials/history"
+    hx-target="#app-content"
+    hx-swap="innerHTML"
+  >Все</button>
+  {% for code, label in event_labels.items() %}
+  <button
+    type="button"
+    class="chip {% if event_type == code %}active{% endif %}"
+    hx-get="/app/partials/history?event_type={{ code }}"
+    hx-target="#app-content"
+    hx-swap="innerHTML"
+  >{{ label }}</button>
+  {% endfor %}
+</div>
+
+{% if events %}
+  {% for ev in events %}
+  <article class="card-white">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <div style="font-weight:700;font-size:15px;">{{ ev.product_name }}</div>
+      <span class="badge {% if ev.event_type == 'added' or ev.event_type == 'transfer_in' %}badge-ok{% elif ev.event_type == 'discarded' %}badge-danger{% else %}badge-warn{% endif %}">
+        {{ event_labels.get(ev.event_type, ev.event_type) }}
+      </span>
+    </div>
+    <div style="font-size:13px;color:var(--text-muted-white);">
+      Изменение: <b>{{ '+' if ev.quantity_delta > 0 else '' }}{{ ev.quantity_delta.normalize() }} {{ unit_labels[ev.unit] }}</b>
+      · Остаток: {{ ev.quantity_after.normalize() }} {{ unit_labels[ev.unit] }}
+    </div>
+    <div style="font-size:11px;color:var(--text-muted-white);">
+      {{ ev.created_at.strftime('%d.%m.%Y %H:%M') }}
+      {% if ev.comment %} · {{ ev.comment }}{% endif %}
+    </div>
+  </article>
+  {% endfor %}
+{% else %}
+  <div class="empty-state">Записей в истории операций пока нет.</div>
+{% endif %}

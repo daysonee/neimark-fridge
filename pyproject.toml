@@ -3,10 +3,12 @@ name = "neimark-fridge"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
+    "aiogram>=3.34.0",
     "alembic>=1.20.1",
     "fastapi>=0.168.1",
     "gigachat>=0.2.4",
     "httpx>=0.29.0",
+    "jinja2>=3.1.6",
     "pillow>=13.0.0",
     "psycopg[binary]>=3.0,<4.0",
     "pydantic>=2.14.4",

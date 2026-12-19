@@ -1,0 +1,299 @@
+<script>setActiveTab("fridge");</script>
+
+{% if message %}
+<div class="alert-box alert-ok">{{ message }}</div>
+{% endif %}
+{% if error %}
+<div class="alert-box alert-err">{{ error }}</div>
+{% endif %}
+
+<div class="section-header">
+  <div class="section-title-group">
+    <div class="neimark-heading">
+      <span style="color:var(--brand-coral);font-family:monospace;font-size:18px;">&gt;&gt;</span>
+      <span class="neimark-heading-text">Холодильник</span>
+    </div>
+    <div class="neimark-subtitle">
+      {% if fridge %}
+        {{ fridge.name }}{% if user.room %} · Комната {{ user.room }}{% endif %}
+      {% else %}
+        Персональный режим
+      {% endif %}
+    </div>
+  </div>
+  <div style="display:flex;gap:6px;">
+    <button
+      type="button"
+      class="btn btn-surface btn-sm"
+      hx-get="/app/partials/history"
+      hx-target="#app-content"
+      hx-swap="innerHTML"
+    >История</button>
+    <button
+      type="button"
+      class="btn btn-coral btn-sm"
+      hx-get="/app/partials/add-product"
+      hx-target="#app-content"
+      hx-swap="innerHTML"
+    >+ Добавить</button>
+  </div>
+</div>
+
+{% if fridge %}
+<div class="segmented">
+  <button
+    type="button"
+    class="segmented-btn {% if scope == 'mine' %}active{% endif %}"
+    hx-get="/app/partials/fridge?scope=mine"
+    hx-target="#app-content"
+    hx-swap="innerHTML"
+  >Мои продукты ({{ mine_count }})</button>
+  <button
+    type="button"
+    class="segmented-btn {% if scope == 'block' %}active{% endif %}"
+    hx-get="/app/partials/fridge?scope=block"
+    hx-target="#app-content"
+    hx-swap="innerHTML"
+  >Публичные блока ({{ block_count }})</button>
+</div>
+{% endif %}
+
+<div class="chip-row">
+  <button
+    type="button"
+    class="chip {% if not category %}active{% endif %}"
+    hx-get="/app/partials/fridge?scope={{ scope }}"
+    hx-target="#app-content"
+    hx-swap="innerHTML"
+  >Все</button>
+  {% for cat in categories %}
+  <button
+    type="button"
+    class="chip {% if category == cat %}active{% endif %}"
+    hx-get="/app/partials/fridge?scope={{ scope }}&category={{ cat | urlencode }}"
+    hx-target="#app-content"
+    hx-swap="innerHTML"
+  >{{ cat }}</button>
+  {% endfor %}
+</div>
+
+{% if expiring_soon %}
+<div class="card-dark-coral">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+    <div style="font-size:13px;font-weight:700;color:var(--brand-coral);">→ Скоро истекает срок</div>
+    <button
+      type="button"
+      style="background:none;border:none;color:var(--brand-periwinkle);font-size:12px;font-weight:600;cursor:pointer;"
+      onclick="navigateTab('recipes', '/app/partials/recipes')"
+    >Рецепты →</button>
+  </div>
+  <div style="font-size:13px;color:var(--text-on-dark);">
+    {{ expiring_soon[0].name }} ({{ expiring_soon[0].available_quantity.normalize() }} {{ unit_labels[expiring_soon[0].unit] }})
+    — годно до {{ expiring_soon[0].expires_on.strftime('%d.%m') }}
+  </div>
+</div>
+{% endif %}
+
+{% if products %}
+  {% for product in products %}
+  <article class="product-card">
+    <div class="product-card-top">
+      <div>
+        <div class="product-name">{{ product.name }}</div>
+        <div class="product-meta">
+          {{ product.category or 'Без категории' }} ·
+          {{ product.available_quantity.normalize() }} {{ unit_labels[product.unit] }}
+          {% if product.reserved_quantity > 0 %}
+            (резерв {{ product.reserved_quantity.normalize() }})
+          {% endif %}
+          {% if scope == 'block' %}
+            · {{ product.owner_name }}{% if product.room %} (комн. {{ product.room }}){% endif %}
+          {% endif %}
+        </div>
+      </div>
+
+      {% if product.owner_id == user.id %}
+        {% if product.unit == 'pcs' and product.available_quantity >= 1 %}
+        <button
+          type="button"
+          class="btn btn-coral btn-sm"
+          hx-post="/app/partials/products/{{ product.id }}/quick-consume"
+          hx-target="#app-content"
+          hx-swap="innerHTML"
+        >−1 шт</button>
+        {% else %}
+        <button
+          type="button"
+          class="btn btn-dark btn-sm"
+          hx-post="/app/partials/products/{{ product.id }}/consume-full"
+          hx-target="#app-content"
+          hx-swap="innerHTML"
+        >Списать</button>
+        {% endif %}
+      {% else %}
+        <button
+          type="button"
+          class="btn btn-periwinkle btn-sm"
+          onclick="document.getElementById('req-form-{{ product.id }}').style.display='flex'"
+        >Запросить</button>
+      {% endif %}
+    </div>
+
+    <div class="product-badges">
+      {% if product.expires_on %}
+        {% set days_left = (product.expires_on - today).days %}
+        {% if days_left <= 1 %}
+          <span class="badge badge-danger">
+            {% if days_left < 0 %}Просрочено · {% elif days_left == 0 %}Сегодня · {% else %}Завтра · {% endif %}
+            {{ product.expires_on.strftime('%d.%m') }}
+          </span>
+        {% elif days_left <= 3 %}
+          <span class="badge badge-warn">
+            {% if product.expiry_source == 'estimated' %}~{% endif %}До {{ product.expires_on.strftime('%d.%m') }}
+            {% if product.expiry_source == 'estimated' %} (оценка){% endif %}
+          </span>
+        {% else %}
+          <span class="badge badge-ok">
+            {% if product.expiry_source == 'estimated' %}~{% endif %}До {{ product.expires_on.strftime('%d.%m') }}
+          </span>
+        {% endif %}
+      {% endif %}
+
+      {% if product.visibility == 'public' %}
+        <span class="badge badge-public">Публичный</span>
+      {% else %}
+        <span class="badge badge-private">Приватный</span>
+      {% endif %}
+
+      {% if product.owner_id == user.id %}
+      <button
+        type="button"
+        class="badge badge-private"
+        style="border:none;cursor:pointer;"
+        hx-post="/app/partials/products/{{ product.id }}/toggle-visibility"
+        hx-target="#app-content"
+        hx-swap="innerHTML"
+      >⇄ Сменить видимость</button>
+      <button
+        type="button"
+        class="badge badge-dark"
+        style="border:none;cursor:pointer;"
+        onclick="const p=document.getElementById('ops-panel-{{ product.id }}');p.style.display=p.style.display==='none'?'flex':'none'"
+      >⚙ Списать / Изменить</button>
+      {% endif %}
+    </div>
+
+    {% if product.owner_id == user.id %}
+    <div
+      id="ops-panel-{{ product.id }}"
+      style="display:none;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid #eef1f5;"
+    >
+      <form
+        hx-post="/app/partials/products/{{ product.id }}/consume-partial"
+        hx-target="#app-content"
+        hx-swap="innerHTML"
+        class="form-row"
+      >
+        <input
+          class="input-light"
+          name="quantity"
+          type="number"
+          step="{% if product.unit == 'pcs' %}1{% else %}0.1{% endif %}"
+          min="{% if product.unit == 'pcs' %}1{% else %}0.1{% endif %}"
+          max="{{ product.available_quantity }}"
+          placeholder="Кол-во ({{ unit_labels[product.unit] }})"
+          required
+        />
+        <select name="reason" class="select-light" style="max-width:125px;">
+          <option value="consumed">Съедено</option>
+          <option value="discarded">Испортилось</option>
+        </select>
+        <button type="submit" class="btn btn-coral btn-sm">Списать</button>
+      </form>
+      <form
+        hx-post="/app/partials/products/{{ product.id }}/adjust"
+        hx-target="#app-content"
+        hx-swap="innerHTML"
+        class="form-row"
+      >
+        <input
+          class="input-light"
+          name="remaining_quantity"
+          type="number"
+          step="{% if product.unit == 'pcs' %}1{% else %}0.1{% endif %}"
+          min="0"
+          value="{{ product.quantity.normalize() }}"
+          placeholder="Фактический остаток"
+          required
+        />
+        <button type="submit" class="btn btn-dark btn-sm">Скорректировать</button>
+      </form>
+    </div>
+    {% endif %}
+
+    {% if product.owner_id != user.id %}
+    <form
+      id="req-form-{{ product.id }}"
+      hx-post="/app/partials/deals/create"
+      hx-target="#app-content"
+      hx-swap="innerHTML"
+      style="display:none;flex-direction:column;gap:6px;padding-top:6px;border-top:1px solid #eef1f5;"
+    >
+      <input type="hidden" name="product_id" value="{{ product.id }}" />
+      <div class="form-row">
+        <select
+          name="deal_type"
+          class="select-light"
+          onchange="document.getElementById('swap-fields-{{ product.id }}').style.display=this.value==='swap'?'flex':'none'"
+        >
+          <option value="loan">Одолжить</option>
+          <option value="gift">Попросить</option>
+          {% if mine_products %}
+          <option value="swap">Обменять</option>
+          {% endif %}
+        </select>
+        <input
+          class="input-light"
+          name="quantity"
+          type="number"
+          step="{% if product.unit == 'pcs' %}1{% else %}0.1{% endif %}"
+          min="{% if product.unit == 'pcs' %}1{% else %}0.1{% endif %}"
+          max="{{ product.available_quantity }}"
+          value="{% if product.unit == 'pcs' %}1{% else %}{{ product.available_quantity.normalize() }}{% endif %}"
+          required
+          style="max-width:110px;"
+        />
+      </div>
+      {% if mine_products %}
+      <div id="swap-fields-{{ product.id }}" class="form-row" style="display:none;">
+        <select name="offered_product_id" class="select-light">
+          <option value="">Мой продукт взамен...</option>
+          {% for mp in mine_products %}
+          <option value="{{ mp.id }}">{{ mp.name }} ({{ mp.available_quantity.normalize() }} {{ unit_labels[mp.unit] }})</option>
+          {% endfor %}
+        </select>
+        <input
+          class="input-light"
+          name="offered_quantity"
+          type="number"
+          step="any"
+          min="0.1"
+          placeholder="Кол-во"
+          style="max-width:96px;"
+        />
+      </div>
+      {% endif %}
+      <button type="submit" class="btn btn-coral btn-sm btn-block">Отправить запрос соседу</button>
+    </form>
+    {% endif %}
+  </article>
+  {% endfor %}
+{% else %}
+  <div class="empty-state">
+    {% if scope == 'block' %}
+      У соседей по блоку пока нет публичных продуктов.
+    {% else %}
+      В холодильнике пока пусто. Нажмите «+ Добавить» или отправьте список покупок боту.
+    {% endif %}
+  </div>
+{% endif %}

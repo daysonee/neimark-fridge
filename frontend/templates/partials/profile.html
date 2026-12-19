@@ -1,0 +1,246 @@
+<script>setActiveTab("profile");</script>
+
+{% if message %}
+<div class="alert-box alert-ok">{{ message }}</div>
+{% endif %}
+{% if error %}
+<div class="alert-box alert-err">{{ error }}</div>
+{% endif %}
+
+<!-- Карточка профиля -->
+<section class="card-dark-coral" style="flex-direction:row;align-items:center;justify-content:space-between;gap:12px;">
+  <div style="display:flex;align-items:center;gap:12px;">
+    <div class="avatar-box">{{ initials }}</div>
+    <div>
+      <div style="font-size:16px;font-weight:700;">{{ user.name }}</div>
+      <div style="font-size:12px;color:var(--brand-periwinkle);">
+        {% if fridge %}
+          {{ fridge.name }}{% if user.room %}, комн. {{ user.room }}{% endif %}
+        {% else %}
+          Персональный режим
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% if invite_code %}
+  <button
+    type="button"
+    class="btn btn-periwinkle btn-sm"
+    onclick="navigator.clipboard && navigator.clipboard.writeText('{{ invite_code }}'); alert('Код приглашения: {{ invite_code }}')"
+  >Инвайт</button>
+  {% else %}
+  <button
+    type="button"
+    class="btn btn-coral btn-sm"
+    hx-get="/app/partials/onboarding"
+    hx-target="#app-content"
+    hx-swap="innerHTML"
+  >В блок</button>
+  {% endif %}
+</section>
+
+<!-- Заголовок статистики + фильтр периода -->
+<div class="section-header">
+  <div class="neimark-heading">
+    <span style="color:var(--brand-coral);font-family:monospace;font-size:18px;">&gt;&gt;</span>
+    <span class="neimark-heading-text">Статистика</span>
+  </div>
+  <select
+    class="select-dark"
+    style="width:auto;padding:6px 10px;font-size:12px;"
+    name="period"
+    hx-get="/app/partials/profile"
+    hx-target="#app-content"
+    hx-swap="innerHTML"
+  >
+    <option value="week" {% if period == 'week' %}selected{% endif %}>Неделя</option>
+    <option value="month" {% if period == 'month' %}selected{% endif %}>Месяц</option>
+    <option value="all" {% if period == 'all' %}selected{% endif %}>Всё время</option>
+  </select>
+</div>
+
+<!-- 4 плитки статистики -->
+<div class="stats-grid">
+  <div class="stat-tile">
+    <div class="stat-num" style="color:var(--text-on-dark);">{{ stats.operations.added }}</div>
+    <div class="stat-label">Добавлено</div>
+  </div>
+  <div class="stat-tile">
+    <div class="stat-num" style="color:var(--status-ok);">{{ stats.operations.consumed }}</div>
+    <div class="stat-label">Съедено</div>
+  </div>
+  <div class="stat-tile">
+    <div class="stat-num" style="color:var(--status-danger);">{{ stats.operations.discarded }}</div>
+    <div class="stat-label">Списано</div>
+  </div>
+  <div class="stat-tile">
+    <div class="stat-num" style="color:var(--brand-periwinkle);">{{ stats.operations.transfer_in + stats.operations.transfer_out }}</div>
+    <div class="stat-label">Обменов</div>
+  </div>
+</div>
+
+<!-- ИИ-анализ потребления -->
+<section class="card-dark-ai">
+  <span class="ai-corner-square"></span>
+  <div style="font-size:14px;font-weight:700;color:var(--brand-periwinkle);">✦ ИИ-анализ потребления</div>
+  {% if recommendations %}
+    <p style="font-size:13px;color:var(--text-on-dark);">{{ recommendations.summary }}</p>
+    <ul style="padding-left:18px;font-size:12px;color:var(--text-muted-dark);display:flex;flex-direction:column;gap:4px;">
+      {% for rec in recommendations.recommendations %}
+      <li>{{ rec }}</li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p style="font-size:13px;color:var(--text-muted-dark);">
+      Нажмите кнопку, чтобы GigaChat проанализировал ваши списания и подсказал, как сократить отходы.
+    </p>
+    <form
+      hx-post="/app/partials/profile/recommendations"
+      hx-target="#app-content"
+      hx-swap="innerHTML"
+    >
+      <input type="hidden" name="period" value="{{ period }}" />
+      <button type="submit" class="btn btn-periwinkle btn-sm">Запустить ИИ-анализ</button>
+    </form>
+  {% endif %}
+</section>
+
+<!-- Меню профиля -->
+<section class="profile-menu">
+  <button
+    type="button"
+    class="profile-menu-item"
+    hx-get="/app/partials/history"
+    hx-target="#app-content"
+    hx-swap="innerHTML"
+  >
+    <span class="profile-menu-left"><span style="color:var(--brand-coral);">→</span> История операций</span>
+    <span class="profile-menu-right">Журнал партий</span>
+  </button>
+
+  {% if fridge %}
+  <button
+    type="button"
+    class="profile-menu-item"
+    onclick="const el=document.getElementById('members-panel');el.style.display=el.style.display==='none'?'flex':'none'"
+  >
+    <span class="profile-menu-left"><span style="color:var(--brand-coral);">→</span> Участники блока ({{ members | length }})</span>
+    <span class="profile-menu-right">{{ invite_code or 'Код приглашения' }}</span>
+  </button>
+  {% endif %}
+
+  <button
+    type="button"
+    class="profile-menu-item"
+    onclick="const el=document.getElementById('settings-panel');el.style.display=el.style.display==='none'?'flex':'none'"
+  >
+    <span class="profile-menu-left"><span style="color:var(--brand-coral);">→</span> Настройки добавления и бота</span>
+    <span class="profile-menu-right">
+      {{ 'Публичн.' if settings.default_visibility == 'public' else 'Приватн.' }} ·
+      За {{ settings.expiry_notification_days }} дн
+    </span>
+  </button>
+
+  {% if fridge %}
+  <button
+    type="button"
+    class="profile-menu-item danger"
+    hx-get="/app/partials/profile/leave-preview"
+    hx-target="#app-content"
+    hx-swap="innerHTML"
+  >
+    <span class="profile-menu-left"><span>→</span> Выйти из блока</span>
+    <span class="profile-menu-right">Долги аннулируются</span>
+  </button>
+  {% endif %}
+</section>
+
+<!-- Скрытая панель участников -->
+{% if fridge %}
+<section id="members-panel" class="card-dark" style="display:none;">
+  <div style="font-weight:700;font-size:14px;">Участники блока · Инвайт: <code>{{ invite_code }}</code></div>
+  {% for m in members %}
+  <div style="font-size:13px;color:var(--text-muted-dark);">
+    → {{ m.name }}{% if m.room %} · комн. {{ m.room }}{% endif %}
+  </div>
+  {% endfor %}
+  <form
+    hx-post="/app/partials/profile/room"
+    hx-target="#app-content"
+    hx-swap="innerHTML"
+    class="form-row"
+  >
+    <input class="input-dark" name="room" value="{{ user.room or '' }}" placeholder="Новый номер комнаты" required />
+    <button type="submit" class="btn btn-coral btn-sm">Сменить</button>
+  </form>
+</section>
+{% endif %}
+
+<!-- Скрытая панель настроек -->
+<section id="settings-panel" class="card-white" style="display:none;">
+  <div style="font-weight:700;font-size:15px;color:var(--brand-coral);">Персональные настройки</div>
+  <form
+    hx-post="/app/partials/profile/settings"
+    hx-target="#app-content"
+    hx-swap="innerHTML"
+    style="display:flex;flex-direction:column;gap:8px;"
+  >
+    <div class="form-row">
+      <div style="flex:1;">
+        <label class="form-label">Видимость по умолчанию</label>
+        <select name="default_visibility" class="select-light">
+          <option value="private" {% if settings.default_visibility == 'private' %}selected{% endif %}>Приватный</option>
+          <option value="public" {% if settings.default_visibility == 'public' %}selected{% endif %}>Публичный</option>
+        </select>
+      </div>
+      <div style="flex:1;">
+        <label class="form-label">Ориентир. срок (дн.)</label>
+        <input class="input-light" type="number" name="default_expiry_days" min="1" max="365" value="{{ settings.default_expiry_days or '' }}" placeholder="Пусто" />
+      </div>
+    </div>
+    <div>
+      <label class="form-label">Уведомлять о сроке за (дней)</label>
+      <input class="input-light" type="number" name="expiry_notification_days" min="0" max="30" value="{{ settings.expiry_notification_days }}" />
+    </div>
+    <label style="font-size:13px;display:flex;align-items:center;gap:6px;">
+      <input type="checkbox" name="notify_expiry" value="true" {% if settings.notify_expiry %}checked{% endif %} />
+      Уведомления о сроках годности
+    </label>
+    <label style="font-size:13px;display:flex;align-items:center;gap:6px;">
+      <input type="checkbox" name="notify_deals" value="true" {% if settings.notify_deals %}checked{% endif %} />
+      Уведомления о сделках
+    </label>
+    <label style="font-size:13px;display:flex;align-items:center;gap:6px;">
+      <input type="checkbox" name="notify_debt_returns" value="true" {% if settings.notify_debt_returns %}checked{% endif %} />
+      Уведомления о возвратах долгов
+    </label>
+    <button type="submit" class="btn btn-coral btn-block">Сохранить настройки</button>
+  </form>
+</section>
+
+<!-- Подтверждение выхода из блока -->
+{% if leave_preview %}
+<section class="card-dark-coral">
+  <div style="font-weight:700;color:var(--status-danger);">Подтверждение выхода из блока</div>
+  <p style="font-size:13px;color:var(--text-muted-dark);">
+    Будет отменено активных сделок: <b>{{ leave_preview.deals | length }}</b>,
+    аннулировано долгов: <b>{{ leave_preview.debts | length }}</b>.
+    Ваши продукты останутся у вас в приватном режиме.
+  </p>
+  <form
+    hx-post="/app/partials/profile/leave-confirm"
+    hx-target="#app-content"
+    hx-swap="innerHTML"
+    class="form-row"
+  >
+    <button type="submit" class="btn btn-danger-outline btn-sm" style="flex:1;">Да, выйти из блока</button>
+    <button
+      type="button"
+      class="btn btn-surface btn-sm"
+      hx-get="/app/partials/profile"
+      hx-target="#app-content"
+      hx-swap="innerHTML"
+    >Отмена</button>
+  </form>
+</section>
+{% endif %}

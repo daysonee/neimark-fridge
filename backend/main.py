@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from backend.core.database import engine
 from backend.modules.ai.router import router as ai_router
@@ -18,6 +19,8 @@ from backend.modules.recipes.router import router as recipes_router
 from backend.modules.shopping.router import router as shopping_router
 from backend.modules.statistics.router import router as statistics_router
 from backend.modules.users.router import router as users_router
+from frontend.router import STATIC_DIR
+from frontend.router import router as miniapp_router
 
 
 @asynccontextmanager
@@ -49,6 +52,8 @@ app.include_router(statistics_router, prefix="/api/v1")
 app.include_router(barcodes_router, prefix="/api/v1")
 app.include_router(presets_router, prefix="/api/v1")
 app.include_router(bot_router, prefix="/api/v1")
+app.include_router(miniapp_router)
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
 @app.get("/health", tags=["System"])
