@@ -16,8 +16,9 @@
 </head>
 <body>
   <div class="app-shell">
+    <div class="htmx-progress" aria-hidden="true"></div>
     <header class="tg-topbar">
-      <button type="button" class="tg-topbar-action" onclick="closeMiniApp()">Закрыть</button>
+      <button type="button" id="topbar-left-btn" class="tg-topbar-action" onclick="handleTopLeftAction()">Закрыть</button>
       <div class="tg-topbar-title">
         <div class="tg-topbar-brand">НЕЙМАРК <span>· Холодильник</span></div>
         <div class="tg-topbar-sub">мини-приложение кампуса</div>
@@ -72,10 +73,37 @@
       if (tg.setBackgroundColor) tg.setBackgroundColor("#141A21");
     }
 
-    function closeMiniApp() {
-      if (tg && tg.close) {
-        tg.close();
+    const isInsideTelegram = Boolean(tg && tg.initData);
+
+    function syncTopbarAction() {
+      const btn = document.getElementById("topbar-left-btn");
+      if (!btn) return;
+      if (isInsideTelegram) {
+        btn.textContent = "Закрыть";
+      } else {
+        btn.textContent = getToken() ? "Сменить токен" : "Вход";
       }
+    }
+
+    function handleTopLeftAction() {
+      if (isInsideTelegram && tg && tg.close) {
+        tg.close();
+        return;
+      }
+      sessionStorage.removeItem("neimark_jwt");
+      setActiveTab("onboarding");
+      bootstrapApp();
+    }
+
+    function copyInviteCode(btn, code) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code);
+      }
+      const prev = btn.textContent;
+      btn.textContent = "Скопировано ✓";
+      setTimeout(() => {
+        btn.textContent = prev;
+      }, 1800);
     }
 
     function getToken() {
@@ -89,12 +117,31 @@
       nav.querySelectorAll(".nav-item").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.tab === tab);
       });
+      syncTopbarAction();
     }
 
     function navigateTab(tab, url) {
       setActiveTab(tab);
+      window.scrollTo({ top: 0, behavior: "instant" });
       htmx.ajax("GET", url, { target: "#app-content", swap: "innerHTML" });
     }
+
+    document.body.addEventListener("htmx:beforeRequest", function () {
+      document.body.classList.add("htmx-busy");
+    });
+
+    document.body.addEventListener("htmx:afterRequest", function () {
+      document.body.classList.remove("htmx-busy");
+    });
+
+    document.body.addEventListener("htmx:responseError", function (evt) {
+      document.body.classList.remove("htmx-busy");
+      if (evt.detail && evt.detail.xhr && evt.detail.xhr.status === 401) {
+        sessionStorage.removeItem("neimark_jwt");
+        setActiveTab("onboarding");
+        bootstrapApp();
+      }
+    });
 
     document.body.addEventListener("htmx:configRequest", function (evt) {
       const token = getToken();
@@ -151,9 +198,11 @@
     }
 
     function saveDevToken() {
-      const val = (document.getElementById("dev-jwt-input").value || "").trim();
+      const raw = (document.getElementById("dev-jwt-input").value || "").trim();
+      const val = raw.replace(/^Bearer\s+/i, "");
       if (!val) return;
       sessionStorage.setItem("neimark_jwt", val);
+      syncTopbarAction();
       htmx.ajax("GET", "/app/partials/home", { target: "#app-content", swap: "innerHTML" });
     }
 

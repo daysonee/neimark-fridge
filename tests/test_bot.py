@@ -13,13 +13,20 @@ from backend.modules.ai.schemas import ImageProductDraft, ProductDraft
 from backend.modules.auth.schemas import TelegramUser
 from backend.modules.notifications.schemas import NotificationDelivery
 from backend.modules.products.schemas import ProductCreate
+from backend.modules.shopping.schemas import ShoppingItemRead
 from bot.api_client import BackendAPIError, BackendClient
+from bot.formatting import format_qty
 from bot.handlers.recognition import drafts_to_products, format_draft_preview
 from bot.handlers.start import extract_invite_code
 from bot.keyboards import (
+    MENU_BUTTON_TEXTS,
     build_draft_confirm_keyboard,
+    build_fridge_inline_keyboard,
+    build_main_reply_keyboard,
     build_mini_app_keyboard,
     build_notification_keyboard,
+    build_shopping_inline_keyboard,
+    build_start_inline_keyboard,
 )
 from bot.notifications import deliver_pending_notifications
 
@@ -87,6 +94,8 @@ def test_drafts_to_products_and_preview() -> None:
 
     preview = format_draft_preview(ready, skipped, ["Уточните цену"])
     assert "Молоко 3.2%" in preview
+    assert "1000 мл" in preview
+    assert "1E+3" not in preview
     assert "Требуют уточнения" in preview
     assert "Уточните цену" in preview
 
@@ -292,3 +301,57 @@ def test_deliver_pending_notifications_handles_partial_failure() -> None:
     delivered = asyncio.run(run())
     assert delivered == 1
     mock_api.confirm_notification.assert_awaited_once_with(1, token_ok)
+
+
+def test_format_qty_no_scientific_notation() -> None:
+    assert format_qty(Decimal("1000.000")) == "1000"
+    assert format_qty(Decimal("1E+3")) == "1000"
+    assert format_qty(Decimal("500.00")) == "500"
+    assert format_qty(Decimal("1.50")) == "1.5"
+    assert format_qty(Decimal("0.00")) == "0"
+    assert format_qty(None) == ""
+
+
+def test_bot_dialog_keyboards() -> None:
+    reply_kb = build_main_reply_keyboard()
+    labels = {btn.text for row in reply_kb.keyboard for btn in row}
+    assert labels == set(MENU_BUTTON_TEXTS)
+
+    start_kb = build_start_inline_keyboard("http://127.0.0.1:8000/app")
+    callbacks = [
+        btn.callback_data for row in start_kb.inline_keyboard for btn in row
+    ]
+    assert "menu:fridge:mine" in callbacks
+    assert "menu:shopping" in callbacks
+    assert "menu:recipe" in callbacks
+
+    fridge_kb = build_fridge_inline_keyboard(
+        scope="mine", has_fridge=True, has_own_products=True
+    )
+    fridge_cbs = [
+        btn.callback_data for row in fridge_kb.inline_keyboard for btn in row
+    ]
+    assert "menu:fridge:block" in fridge_cbs
+    assert "menu:consume_list" in fridge_cbs
+
+    now = datetime.now(UTC)
+    shop_kb = build_shopping_inline_keyboard(
+        [
+            ShoppingItemRead(
+                id=10,
+                name="Молоко",
+                quantity=Decimal("1000.00"),
+                unit="ml",
+                category=None,
+                purchased=True,
+                source="manual",
+                created_at=now,
+                updated_at=now,
+            )
+        ]
+    )
+    first_btn = shop_kb.inline_keyboard[0][0]
+    assert "1000 мл" in first_btn.text
+    assert "1E+3" not in first_btn.text
+    assert first_btn.callback_data == "shop:toggle:10:0"
+    assert shop_kb.inline_keyboard[1][0].callback_data == "shop:transfer"

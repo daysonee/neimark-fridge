@@ -25,17 +25,17 @@
     style="display:flex;flex-direction:column;gap:10px;"
   >
     <div style="display:flex;flex-wrap:wrap;gap:8px;">
-      <label class="chip chip-coral" style="display:inline-flex;align-items:center;gap:5px;">
+      <label class="chip chip-toggle">
         <input type="checkbox" name="prioritize_expiring" value="true" {% if settings.prioritize_expiring %}checked{% endif %} />
         Скорые сроки
       </label>
       {% if user.fridge_id %}
-      <label class="chip chip-periwinkle" style="display:inline-flex;align-items:center;gap:5px;">
+      <label class="chip chip-toggle">
         <input type="checkbox" name="allow_neighbor_products" value="true" {% if settings.allow_neighbor_products %}checked{% endif %} />
         Продукты соседей
       </label>
       {% endif %}
-      <label class="chip" style="display:inline-flex;align-items:center;gap:5px;">
+      <label class="chip chip-toggle">
         <input type="checkbox" name="allow_extra_purchases" value="true" {% if settings.allow_extra_purchases %}checked{% endif %} />
         + Докупить
       </label>
@@ -85,7 +85,7 @@
   {% for ing in generated.ingredients %}
   <div class="ingredient-row">
     <span style="font-size:13px;">
-      {{ ing.name }} · {{ ing.quantity.normalize() }} {{ unit_labels[ing.unit] }}
+      {{ ing.name }} · <b>{{ ing.quantity | qty }} {{ unit_labels[ing.unit] }}</b>
     </span>
     {% if ing.status == 'own' %}
       <span class="badge badge-ok">Есть у меня</span>
@@ -97,7 +97,7 @@
       >
         <input type="hidden" name="product_id" value="{{ ing.product_id }}" />
         <input type="hidden" name="deal_type" value="loan" />
-        <input type="hidden" name="quantity" value="{{ ing.quantity.normalize() }}" />
+        <input type="hidden" name="quantity" value="{{ ing.quantity | qty }}" />
         <button type="submit" class="badge badge-public" style="border:none;cursor:pointer;">Запросить</button>
       </form>
     {% else %}
@@ -107,7 +107,7 @@
         hx-swap="innerHTML"
       >
         <input type="hidden" name="name" value="{{ ing.name }}" />
-        <input type="hidden" name="quantity" value="{{ ing.quantity.normalize() }}" />
+        <input type="hidden" name="quantity" value="{{ ing.quantity | qty }}" />
         <input type="hidden" name="unit" value="{{ ing.unit }}" />
         <input type="hidden" name="source" value="recipe" />
         <button type="submit" class="badge badge-warn" style="border:none;cursor:pointer;">+ В покупки</button>
@@ -142,8 +142,8 @@
   {% for recipe in saved_recipes %}
   <article class="card-dark">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-      <div>
-        <div style="font-weight:700;font-size:15px;">{{ recipe.title }}</div>
+      <div style="min-width:0;flex:1;">
+        <div style="font-weight:700;font-size:15px;overflow-wrap:anywhere;">{{ recipe.title }}</div>
         <div style="font-size:12px;color:var(--status-ok);">
           {{ recipe.cooking_minutes }} мин · {{ recipe.servings }} порц.
         </div>
@@ -156,6 +156,25 @@
         <button type="submit" class="btn btn-coral btn-sm">Приготовлено →</button>
       </form>
     </div>
+    <details class="recipe-details">
+      <summary>Показать ингредиенты и шаги ▾</summary>
+      <div style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted-dark);">
+        <div>
+          <b style="color:var(--text-on-dark);">Ингредиенты:</b>
+          {% for ing in recipe.ingredients %}
+            <div>• {{ ing.name }} — {{ ing.quantity | qty }} {{ unit_labels[ing.unit] }}</div>
+          {% endfor %}
+        </div>
+        <div>
+          <b style="color:var(--text-on-dark);">Шаги:</b>
+          <ol style="padding-left:16px;margin-top:2px;display:flex;flex-direction:column;gap:3px;">
+            {% for step in recipe.steps %}
+            <li>{{ step }}</li>
+            {% endfor %}
+          </ol>
+        </div>
+      </div>
+    </details>
   </article>
   {% endfor %}
 {% endif %}

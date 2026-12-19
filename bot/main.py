@@ -5,6 +5,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.types import BotCommand
 
 from bot.api_client import BackendClient
 from bot.config import BotSettings, bot_settings
@@ -60,6 +61,19 @@ async def run_bot(settings: BotSettings = bot_settings) -> None:
     )
 
     try:
+        await bot.set_my_commands(
+            [
+                BotCommand(command="start", description="Запуск и главное меню"),
+                BotCommand(command="menu", description="Показать кнопки внизу чата"),
+                BotCommand(command="fridge", description="Мои продукты"),
+                BotCommand(command="expiry", description="Сроки годности"),
+                BotCommand(command="shopping", description="Список покупок"),
+                BotCommand(command="deals", description="Сделки и долги"),
+                BotCommand(command="recipe", description="Подобрать ИИ-рецепт"),
+                BotCommand(command="block", description="Мой блок и инвайт-код"),
+                BotCommand(command="help", description="Справка по командам"),
+            ]
+        )
         logger.info("Запуск Telegram-бота НЕЙМАРК Холодильник...")
         await dispatcher.start_polling(bot)
     finally:

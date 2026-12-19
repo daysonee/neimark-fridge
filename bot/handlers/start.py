@@ -5,7 +5,11 @@ from aiogram.types import User as TgUser
 
 from backend.modules.auth.schemas import TelegramUser
 from bot.api_client import BackendAPIError, BackendClient
-from bot.keyboards import build_mini_app_keyboard
+from bot.keyboards import (
+    build_main_reply_keyboard,
+    build_mini_app_keyboard,
+    build_start_inline_keyboard,
+)
 
 router = Router(name="start")
 
@@ -60,27 +64,32 @@ async def handle_start(
         )
     )
     invite_line = (
-        f"\nКод приглашения из ссылки: <code>{invite_code}</code> "
-        "— откройте Mini App, чтобы вступить."
+        f"\nКод приглашения из ссылки: <code>{invite_code}</code>\n"
+        f"Вступить прямо в чате: <code>/join {invite_code} 412</code>"
         if invite_code
         else ""
     )
 
+    await message.answer(
+        f"👋 Привет, <b>{auth.user.name}</b>! "
+        "Кнопки управления закреплены внизу диалога 👇",
+        reply_markup=build_main_reply_keyboard(),
+    )
+
     text = (
         f"<b>НЕЙМАРК · Виртуальный холодильник</b>\n\n"
-        f"Привет, {auth.user.name}!\n"
         f"{block_line}{invite_line}\n\n"
         "<b>Что можно делать прямо в этом чате:</b>\n"
-        "• Написать список покупок текстом "
-        "(например: <i>«купил 1 л молока и 6 яиц»</i>)\n"
-        "• Отправить фото кассового чека или продуктов\n"
-        "• Получать уведомления о сроках годности, сделках и возвратах долгов\n\n"
-        "Основной интерфейс с холодильником, обменом, рецептами "
-        "и статистикой — в Mini App."
+        "• Смотреть продукты, сроки, покупки, сделки и долги по кнопкам ниже\n"
+        "• Генерировать ИИ-рецепт и быстро списывать продукты в 1 клик\n"
+        "• Писать покупки текстом (<i>«купил 1 л молока и 6 яиц»</i>) "
+        "или присылать фото чека"
     )
     await message.answer(
         text,
-        reply_markup=build_mini_app_keyboard(mini_app_url, invite_code=invite_code),
+        reply_markup=build_start_inline_keyboard(
+            mini_app_url, invite_code=invite_code
+        ),
     )
 
 
@@ -103,12 +112,20 @@ async def handle_app(message: Message, mini_app_url: str) -> None:
 async def handle_help(message: Message) -> None:
     """Показывает краткую справку по возможностям бота."""
     await message.answer(
-        "<b>Команды бота:</b>\n"
+        "<b>Команды и меню бота:</b>\n"
         "/start — запуск и авторизация\n"
-        "/app — открыть Telegram Mini App\n"
-        "/help — справка\n\n"
+        "/menu — показать кнопки внизу диалога\n"
+        "/fridge — мои продукты и быстрое списание\n"
+        "/expiry — продукты с истекающим сроком\n"
+        "/shopping — интерактивный список покупок\n"
+        "/deals — активные сделки и долги\n"
+        "/recipe — подобрать ИИ-рецепт\n"
+        "/block — мой блок и инвайт-код\n"
+        "/join <code>КОД КОМНАТА</code> — вступить в блок соседа\n"
+        "/app — ссылка на Telegram Mini App\n\n"
         "<b>Быстрый ввод покупок:</b>\n"
         "• Просто отправьте текстовое сообщение со списком покупок.\n"
         "• Или отправьте фото чека (подпись <code>фото</code> — "
-        "если это фото продуктов, а не чек)."
+        "если это фото продуктов, а не чек).",
+        reply_markup=build_main_reply_keyboard(),
     )

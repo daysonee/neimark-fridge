@@ -55,25 +55,32 @@
   {% if deals %}
     {% for deal in deals %}
     <article class="card-white">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-        <div style="font-weight:700;font-size:15px;">
-          Сделка №{{ deal.id }} ·
-          {% if deal.deal_type == 'loan' %}Одалживание{% elif deal.deal_type == 'swap' %}Обмен{% else %}Передача{% endif %}
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
+        <div>
+          <div style="font-weight:700;font-size:15px;">
+            Сделка №{{ deal.id }} ·
+            {% if deal.deal_type == 'loan' %}Одалживание{% elif deal.deal_type == 'swap' %}Обмен{% else %}Передача{% endif %}
+          </div>
+          <div style="font-size:12px;color:var(--text-muted-white);margin-top:2px;">
+            {% if deal.initiator_id == user.id %}Ваш запрос соседу{% else %}Входящий запрос от соседа{% endif %}
+          </div>
         </div>
         {% if deal.status == 'pending' %}
-          <span class="badge badge-warn">Ожидает ответа</span>
+          <span class="badge badge-warn">{{ deal_status_labels.get(deal.status, deal.status) }}</span>
         {% elif deal.status == 'accepted' %}
-          <span class="badge badge-public">Зарезервировано</span>
+          <span class="badge badge-public">{{ deal_status_labels.get(deal.status, deal.status) }}</span>
         {% elif deal.status == 'completed' %}
-          <span class="badge badge-ok">Завершена</span>
+          <span class="badge badge-ok">{{ deal_status_labels.get(deal.status, deal.status) }}</span>
+        {% elif deal.status == 'rejected' %}
+          <span class="badge badge-danger">{{ deal_status_labels.get(deal.status, deal.status) }}</span>
         {% else %}
-          <span class="badge badge-private">{{ deal.status }}</span>
+          <span class="badge badge-private">{{ deal_status_labels.get(deal.status, deal.status) }}</span>
         {% endif %}
       </div>
 
       {% for item in deal.items %}
       <div style="font-size:13px;color:var(--text-muted-white);">
-        → <b>{{ item.product_name }}</b>: {{ item.quantity.normalize() }} {{ unit_labels[item.unit] }}
+        → <b>{{ item.product_name }}</b>: {{ item.quantity | qty }} {{ unit_labels[item.unit] }}
       </div>
       {% endfor %}
 
@@ -151,7 +158,7 @@
       </div>
       <div style="font-size:13px;color:var(--text-muted-white);">
         {% if debt.debtor_id == user.id %}Вы должны{% else %}Вам должны{% endif %}:
-        <b>{{ debt.remaining_quantity.normalize() }}</b> из {{ debt.original_quantity.normalize() }} {{ unit_labels[debt.unit] }}
+        <b>{{ debt.remaining_quantity | qty }}</b> из {{ debt.original_quantity | qty }} {{ unit_labels[debt.unit] }}
       </div>
 
       {% if debt.status == 'active' %}
@@ -166,8 +173,10 @@
             class="input-light"
             name="quantity"
             type="number"
-            step="{% if debt.unit == 'pcs' %}1{% else %}0.1{% endif %}"
-            value="{{ debt.remaining_quantity.normalize() }}"
+            step="{% if debt.unit == 'pcs' %}1{% else %}any{% endif %}"
+            min="{% if debt.unit == 'pcs' %}1{% else %}0.1{% endif %}"
+            max="{{ debt.remaining_quantity | qty }}"
+            value="{{ debt.remaining_quantity | qty }}"
             required
             style="max-width:110px;"
           />
@@ -177,7 +186,7 @@
         {% set pending_req = pending_returns.get(debt.id) %}
         {% if pending_req %}
         <div style="padding:8px 10px;border-radius:10px;background:#fff1e6;font-size:12px;color:#b85625;font-weight:600;">
-          Заявка должника на возврат: {{ pending_req.quantity.normalize() }} {{ unit_labels[debt.unit] }}
+          Заявка должника на возврат: {{ pending_req.quantity | qty }} {{ unit_labels[debt.unit] }}
         </div>
         <div class="form-row">
           <button
@@ -204,7 +213,7 @@
             hx-swap="innerHTML"
             style="flex:1;display:flex;gap:6px;"
           >
-            <input type="hidden" name="quantity" value="{{ debt.remaining_quantity.normalize() }}" />
+            <input type="hidden" name="quantity" value="{{ debt.remaining_quantity | qty }}" />
             <button type="submit" class="btn btn-coral btn-sm btn-block">Подтвердить возврат</button>
           </form>
           <button

@@ -1,4 +1,5 @@
-from typing import Any
+from decimal import Decimal
+from typing import Any, Literal
 from uuid import UUID
 
 import httpx
@@ -6,9 +7,17 @@ import httpx
 from backend.modules.ai.schemas import ImageRecognitionResponse, RecognitionResponse
 from backend.modules.auth.schemas import AuthResponse, TelegramUser
 from backend.modules.deals.schemas import DealRead
-from backend.modules.debts.schemas import DebtDetailRead
+from backend.modules.debts.schemas import DebtDetailRead, DebtRead
+from backend.modules.fridges.schemas import FridgeInvite, FridgeRead
 from backend.modules.notifications.schemas import NotificationDelivery
-from backend.modules.products.schemas import ProductCreate, ProductRead
+from backend.modules.products.schemas import (
+    ProductConsume,
+    ProductCreate,
+    ProductRead,
+)
+from backend.modules.recipes.schemas import RecipeRequest, RecipeResponse
+from backend.modules.shopping.schemas import ShoppingItemRead, ShoppingTransferItem
+from backend.modules.users.schemas import MemberRead
 
 
 class BackendAPIError(Exception):
@@ -242,3 +251,198 @@ class BackendClient:
             headers=self._auth_headers(access_token),
         )
         return DebtDetailRead.model_validate(response.json())
+
+    async def get_products(
+        self,
+        access_token: str,
+        scope: Literal["mine", "block"] = "mine",
+        limit: int = 30,
+    ) -> list[ProductRead]:
+        """Возвращает продукты пользователя или общие продукты блока."""
+        response = await self._request(
+            "GET",
+            "/api/v1/products",
+            headers=self._auth_headers(access_token),
+            params={"scope": scope, "limit": limit},
+        )
+        return [ProductRead.model_validate(item) for item in response.json()]
+
+    async def consume_product(
+        self,
+        access_token: str,
+        product_id: int,
+        data: ProductConsume,
+        operation_id: UUID,
+    ) -> ProductRead:
+        """Списывает продукт полностью или частично из диалога бота."""
+        headers = {
+            **self._auth_headers(access_token),
+            "Idempotency-Key": str(operation_id),
+        }
+        response = await self._request(
+            "POST",
+            f"/api/v1/products/{product_id}/consume",
+            headers=headers,
+            json=data.model_dump(mode="json", exclude_none=True),
+        )
+        return ProductRead.model_validate(response.json())
+
+    async def get_current_fridge(self, access_token: str) -> FridgeRead | None:
+        """Возвращает текущий общий блок пользователя, если он подключён."""
+        response = await self._request(
+            "GET",
+            "/api/v1/fridges/current",
+            headers=self._auth_headers(access_token),
+        )
+        payload = response.json()
+        return FridgeRead.model_validate(payload) if payload is not None else None
+
+    async def get_fridge_members(self, access_token: str) -> list[MemberRead]:
+        """Возвращает список участников текущего блока."""
+        response = await self._request(
+            "GET",
+            "/api/v1/fridges/current/members",
+            headers=self._auth_headers(access_token),
+        )
+        return [MemberRead.model_validate(item) for item in response.json()]
+
+    async def get_fridge_invite(self, access_token: str) -> FridgeInvite:
+        """Возвращает инвайт-код текущего блока."""
+        response = await self._request(
+            "GET",
+            "/api/v1/fridges/current/invite",
+            headers=self._auth_headers(access_token),
+        )
+        return FridgeInvite.model_validate(response.json())
+
+    async def join_fridge(
+        self,
+        access_token: str,
+        code: str,
+        room: str,
+    ) -> FridgeRead:
+        """Присоединяет пользователя к блоку по инвайт-коду."""
+        response = await self._request(
+            "POST",
+            "/api/v1/fridges/join",
+            headers=self._auth_headers(access_token),
+            json={"code": code, "room": room},
+        )
+        return FridgeRead.model_validate(response.json())
+
+    async def get_shopping_items(
+        self,
+        access_token: str,
+        purchased: bool | None = None,
+    ) -> list[ShoppingItemRead]:
+        """Возвращает список покупок пользователя."""
+        params: dict[str, Any] = {"limit": 50}
+        if purchased is not None:
+            params["purchased"] = purchased
+        response = await self._request(
+            "GET",
+            "/api/v1/shopping/items",
+            headers=self._auth_headers(access_token),
+            params=params,
+        )
+        return [ShoppingItemRead.model_validate(item) for item in response.json()]
+
+    async def toggle_shopping_item(
+        self,
+        access_token: str,
+        item_id: int,
+        purchased: bool,
+    ) -> ShoppingItemRead:
+        """Переключает отметку покупки позиции в списке."""
+        response = await self._request(
+            "PATCH",
+            f"/api/v1/shopping/items/{item_id}",
+            headers=self._auth_headers(access_token),
+            json={"purchased": purchased},
+        )
+        return ShoppingItemRead.model_validate(response.json())
+
+    async def transfer_shopping_items(
+        self,
+        access_token: str,
+        items: list[ShoppingTransferItem],
+    ) -> list[ProductRead]:
+        """Переносит отмеченные покупки в холодильник."""
+        response = await self._request(
+            "POST",
+            "/api/v1/shopping/transfer",
+            headers=self._auth_headers(access_token),
+            json={
+                "items": [
+                    it.model_dump(mode="json", exclude_none=True) for it in items
+                ]
+            },
+        )
+        return [ProductRead.model_validate(item) for item in response.json()]
+
+    async def get_deals(
+        self, access_token: str, limit: int = 20
+    ) -> list[DealRead]:
+        """Возвращает сделки пользователя."""
+        response = await self._request(
+            "GET",
+            "/api/v1/deals",
+            headers=self._auth_headers(access_token),
+            params={"limit": limit},
+        )
+        return [DealRead.model_validate(item) for item in response.json()]
+
+    async def confirm_deal(self, access_token: str, deal_id: int) -> DealRead:
+        """Подтверждает передачу продукта по сделке."""
+        response = await self._request(
+            "POST",
+            f"/api/v1/deals/{deal_id}/confirm",
+            headers=self._auth_headers(access_token),
+        )
+        return DealRead.model_validate(response.json())
+
+    async def get_debts(
+        self, access_token: str, limit: int = 20
+    ) -> list[DebtRead]:
+        """Возвращает задолженности пользователя."""
+        response = await self._request(
+            "GET",
+            "/api/v1/debts",
+            headers=self._auth_headers(access_token),
+            params={"limit": limit},
+        )
+        return [DebtRead.model_validate(item) for item in response.json()]
+
+    async def request_debt_return(
+        self,
+        access_token: str,
+        debt_id: int,
+        quantity: Decimal,
+        operation_id: UUID,
+    ) -> DebtDetailRead:
+        """Отправляет кредитору заявку на возврат долга."""
+        headers = {
+            **self._auth_headers(access_token),
+            "Idempotency-Key": str(operation_id),
+        }
+        response = await self._request(
+            "POST",
+            f"/api/v1/debts/{debt_id}/return-requests",
+            headers=headers,
+            json={"quantity": str(quantity)},
+        )
+        return DebtDetailRead.model_validate(response.json())
+
+    async def generate_recipe(
+        self,
+        access_token: str,
+        data: RecipeRequest,
+    ) -> RecipeResponse:
+        """Генерирует рецепт по продуктам холодильника через GigaChat."""
+        response = await self._request(
+            "POST",
+            "/api/v1/recipes/generate",
+            headers=self._auth_headers(access_token),
+            json=data.model_dump(mode="json"),
+        )
+        return RecipeResponse.model_validate(response.json())

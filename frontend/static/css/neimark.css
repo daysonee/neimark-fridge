@@ -305,6 +305,16 @@ body {
   border: 1px solid var(--border-subtle);
 }
 
+.btn-soft-light {
+  background-color: #eef1f5;
+  color: var(--text-on-white);
+  border: 1px solid #dde3ec;
+}
+
+.btn-soft-light:hover {
+  border-color: var(--brand-coral);
+}
+
 .btn-danger-outline {
   background-color: transparent;
   color: var(--status-danger);
@@ -362,9 +372,29 @@ body {
   border-color: var(--brand-periwinkle);
 }
 
+.input-dark[type="file"] {
+  padding: 7px 10px;
+  font-size: 12px;
+  min-width: 0;
+}
+
+.input-dark[type="file"]::file-selector-button {
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-on-dark);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 5px 10px;
+  margin-right: 8px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .form-row {
   display: flex;
   gap: 8px;
+  align-items: center;
 }
 
 .form-label {
@@ -459,6 +489,27 @@ body {
   border-color: var(--brand-periwinkle);
 }
 
+.chip-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.chip-toggle input[type="checkbox"] {
+  accent-color: var(--brand-coral);
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+}
+
+.chip-toggle:has(input:checked) {
+  background-color: var(--brand-coral-soft);
+  border-color: var(--brand-coral);
+  color: var(--text-on-dark);
+}
+
 /* Badges / Pills */
 .badge {
   display: inline-flex;
@@ -523,10 +574,16 @@ body {
   gap: 10px;
 }
 
+.product-card-top > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
+
 .product-name {
   font-size: 16px;
   font-weight: 700;
   color: var(--text-on-white);
+  overflow-wrap: anywhere;
 }
 
 .product-meta {
@@ -721,6 +778,60 @@ body {
   justify-content: space-between;
   gap: 8px;
   padding: 6px 0;
+}
+
+.ingredient-row > span:first-child,
+.ingredient-row > form:first-child {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.recipe-details {
+  margin-top: 2px;
+}
+
+.recipe-details summary {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--brand-periwinkle);
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+
+.recipe-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.recipe-details[open] summary {
+  margin-bottom: 8px;
+  color: var(--brand-coral);
+}
+
+.htmx-progress {
+  position: fixed;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 430px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--brand-coral), var(--brand-periwinkle));
+  z-index: 60;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+body.htmx-busy .htmx-progress {
+  opacity: 1;
+}
+
+form.htmx-request button[type="submit"],
+button.htmx-request {
+  opacity: 0.65;
+  pointer-events: none;
 }
 
 .htmx-indicator {

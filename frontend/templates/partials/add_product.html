@@ -53,7 +53,7 @@
     style="display:flex;flex-direction:column;gap:8px;"
   >
     <div class="form-row">
-      <select name="mode" class="select-dark" style="max-width:140px;">
+      <select name="mode" class="select-dark" style="width:115px;flex-shrink:0;">
         <option value="receipt">Чек</option>
         <option value="photo">Фото</option>
       </select>
@@ -81,7 +81,7 @@
           name="quantity"
           type="number"
           step="any"
-          value="{{ draft.quantity.normalize() if draft.quantity else 1 }}"
+          value="{{ (draft.quantity | qty) if draft.quantity else 1 }}"
           required
         />
         <select name="unit" class="select-light" style="max-width:96px;">
@@ -127,10 +127,10 @@
     <button
       type="button"
       class="chip"
-      hx-get="/app/partials/add-product?prefill_name={{ ev.product_name | urlencode }}&prefill_qty={{ ev.quantity_delta.normalize() }}&prefill_unit={{ ev.unit }}"
+      hx-get="/app/partials/add-product?prefill_name={{ ev.product_name | urlencode }}&prefill_qty={{ ev.quantity_delta | qty }}&prefill_unit={{ ev.unit }}"
       hx-target="#app-content"
       hx-swap="innerHTML"
-    >+ {{ ev.product_name }} ({{ ev.quantity_delta.normalize() }} {{ unit_labels[ev.unit] }})</button>
+    >+ {{ ev.product_name }} ({{ ev.quantity_delta | qty }} {{ unit_labels[ev.unit] }})</button>
     {% endfor %}
   </div>
 </section>
@@ -175,7 +175,7 @@
           name="quantity"
           type="number"
           step="any"
-          value="{{ prefill.quantity.normalize() if prefill and prefill.quantity else '' }}"
+          value="{{ (prefill.quantity | qty) if prefill and prefill.quantity else '' }}"
           placeholder="1000"
           required
         />

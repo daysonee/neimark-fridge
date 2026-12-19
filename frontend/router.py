@@ -88,6 +88,36 @@ EVENT_LABELS: dict[str, str] = {
     "updated": "Изменено",
 }
 
+DEAL_STATUS_LABELS: dict[str, str] = {
+    "pending": "Ожидает ответа",
+    "accepted": "Зарезервировано",
+    "completed": "Завершена",
+    "rejected": "Отклонена",
+    "cancelled": "Отменена",
+}
+
+SOURCE_LABELS: dict[str, str] = {
+    "manual": "Вручную",
+    "preset": "Набор",
+    "recipe": "Рецепт",
+}
+
+
+def format_qty(value: Decimal | int | float | str | None) -> str:
+    """Форматирует количество без экспоненциальной записи (1E+3 -> 1000)."""
+    if value is None:
+        return ""
+    dec = value if isinstance(value, Decimal) else Decimal(str(value))
+    if dec == 0:
+        return "0"
+    rendered = format(dec, "f")
+    if "." in rendered:
+        rendered = rendered.rstrip("0").rstrip(".")
+    return rendered
+
+
+templates.env.filters["qty"] = format_qty
+
 
 def _parse_decimal(raw: str) -> Decimal:
     try:
@@ -120,6 +150,8 @@ def _render(
         context={
             "unit_labels": UNIT_LABELS,
             "event_labels": EVENT_LABELS,
+            "deal_status_labels": DEAL_STATUS_LABELS,
+            "source_labels": SOURCE_LABELS,
             "today": date.today(),
             **context,
         },
@@ -551,8 +583,12 @@ async def partial_consume_partial(
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
         return await _render_fridge_page(request, session, user, error=str(detail))
     verb = "Утилизировано" if reason == "discarded" else "Списано"
+    unit_label = UNIT_LABELS.get(product.unit, product.unit)
     return await _render_fridge_page(
-        request, session, user, message=f"{verb}: {quantity}"
+        request,
+        session,
+        user,
+        message=f"{verb}: {format_qty(qty)} {unit_label}",
     )
 
 
@@ -729,17 +765,11 @@ async def partial_add_product_manual(
         await products_service.create_products(session, user, [item])
     except (HTTPException, ValueError) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
-        return _render(
+        return await _render_add_product_page(
             request,
-            "partials/add_product.html",
-            {
-                "user": user,
-                "drafts": None,
-                "prefill": None,
-                "ai_text": None,
-                "message": None,
-                "error": str(detail),
-            },
+            session,
+            user,
+            error=str(detail),
         )
     return await _render_fridge_page(
         request, session, user, message=f"Добавлен продукт «{name}»"
@@ -749,36 +779,29 @@ async def partial_add_product_manual(
 @router.post("/app/partials/add-product/ai-text", response_class=HTMLResponse)
 async def partial_add_product_ai_text(
     request: Request,
+    session: SessionDep,
     user: CurrentUser,
     text: str = Form(...),
 ) -> HTMLResponse:
+    await session.rollback()
     try:
         result = await recognize_products(text)
     except (HTTPException, ValueError) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
-        return _render(
+        return await _render_add_product_page(
             request,
-            "partials/add_product.html",
-            {
-                "user": user,
-                "drafts": None,
-                "prefill": None,
-                "ai_text": text,
-                "message": None,
-                "error": str(detail),
-            },
+            session,
+            user,
+            ai_text=text,
+            error=str(detail),
         )
-    return _render(
+    return await _render_add_product_page(
         request,
-        "partials/add_product.html",
-        {
-            "user": user,
-            "drafts": result.items,
-            "prefill": None,
-            "ai_text": text,
-            "message": "; ".join(result.warnings) if result.warnings else None,
-            "error": None,
-        },
+        session,
+        user,
+        drafts=result.items,
+        ai_text=text,
+        message="; ".join(result.warnings) if result.warnings else None,
     )
 
 
@@ -796,29 +819,18 @@ async def partial_add_product_ai_image(
         result = await recognize_image(image=image, mode=mode)
     except (HTTPException, ValueError) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
-        return _render(
+        return await _render_add_product_page(
             request,
-            "partials/add_product.html",
-            {
-                "user": user,
-                "drafts": None,
-                "prefill": None,
-                "ai_text": None,
-                "message": None,
-                "error": str(detail),
-            },
+            session,
+            user,
+            error=str(detail),
         )
-    return _render(
+    return await _render_add_product_page(
         request,
-        "partials/add_product.html",
-        {
-            "user": user,
-            "drafts": result.items,
-            "prefill": None,
-            "ai_text": None,
-            "message": "; ".join(result.warnings) if result.warnings else None,
-            "error": None,
-        },
+        session,
+        user,
+        drafts=result.items,
+        message="; ".join(result.warnings) if result.warnings else None,
     )
 
 
@@ -848,17 +860,11 @@ async def partial_confirm_drafts(
         await products_service.create_products(session, user, items)
     except (HTTPException, ValueError, IndexError) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
-        return _render(
+        return await _render_add_product_page(
             request,
-            "partials/add_product.html",
-            {
-                "user": user,
-                "drafts": None,
-                "prefill": None,
-                "ai_text": None,
-                "message": None,
-                "error": str(detail),
-            },
+            session,
+            user,
+            error=str(detail),
         )
     return await _render_fridge_page(
         request, session, user, message=f"Добавлено продуктов: {len(items)}"
@@ -877,31 +883,18 @@ async def partial_lookup_barcode(
         draft = await lookup_barcode(code.strip())
     except (HTTPException, ValueError) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
-        return _render(
+        return await _render_add_product_page(
             request,
-            "partials/add_product.html",
-            {
-                "user": user,
-                "drafts": None,
-                "prefill": None,
-                "ai_text": None,
-                "message": None,
-                "error": str(detail),
-            },
+            session,
+            user,
+            error=str(detail),
         )
-    return _render(
+    return await _render_add_product_page(
         request,
-        "partials/add_product.html",
-        {
-            "user": user,
-            "drafts": None,
-            "prefill": draft,
-            "ai_text": None,
-            "message": (
-                f"Найден товар по штрихкоду {code.strip()}. Проверьте поля ниже."
-            ),
-            "error": None,
-        },
+        session,
+        user,
+        prefill=draft,
+        message=f"Найден товар по штрихкоду {code.strip()}. Проверьте поля ниже.",
     )
 
 

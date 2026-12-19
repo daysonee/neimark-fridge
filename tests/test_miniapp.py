@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+from decimal import Decimal
 from unittest.mock import AsyncMock
 
 from fastapi.testclient import TestClient
@@ -7,7 +9,10 @@ from backend.core.database import get_session
 from backend.core.dependencies import get_current_user
 from backend.main import app
 from backend.models import User
+from backend.modules.fridges import service as fridges_service
 from backend.modules.presets import service as presets_service
+from backend.modules.products import service as products_service
+from backend.modules.products.schemas import ProductRead
 from frontend import router as frontend_router
 
 
@@ -88,5 +93,50 @@ def test_mini_app_onboarding_and_add_product_authenticated(
         assert "Open Food Facts" in add_page.text
         assert "Ручная карточка продукта" in add_page.text
         assert "Молоко" in add_page.text
+        assert 'value="1000"' in add_page.text
+        assert "1E+3" not in add_page.text
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_mini_app_fridge_formats_quantities_without_scientific_notation(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    app.dependency_overrides[get_current_user] = _fake_user
+    app.dependency_overrides[get_session] = _fake_session
+    now = datetime.now(UTC)
+    sample_product = ProductRead(
+        id=42,
+        owner_id=1,
+        name="Молоко 3.2%",
+        category=None,
+        quantity=Decimal("1000.000"),
+        reserved_quantity=Decimal("0.000"),
+        available_quantity=Decimal("1000.000"),
+        unit="ml",
+        visibility="private",
+        expires_on=None,
+        expiry_source="none",
+        barcode=None,
+        created_at=now,
+        updated_at=now,
+        owner_name="Максим Петров",
+        room="412",
+    )
+    monkeypatch.setattr(
+        fridges_service, "get_current_fridge", AsyncMock(return_value=None)
+    )
+    monkeypatch.setattr(
+        products_service,
+        "get_products",
+        AsyncMock(return_value=[sample_product]),
+    )
+    try:
+        client = TestClient(app)
+        resp = client.get("/app/partials/fridge")
+        assert resp.status_code == 200
+        assert "1000 мл" in resp.text
+        assert "1E+3" not in resp.text
+        assert "1e+3" not in resp.text.lower()
     finally:
         app.dependency_overrides.clear()

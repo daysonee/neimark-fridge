@@ -20,6 +20,9 @@
   hx-swap="innerHTML"
   class="form-row"
 >
+  {% if event_type %}
+  <input type="hidden" name="event_type" value="{{ event_type }}" />
+  {% endif %}
   <input
     class="input-dark"
     name="search"
@@ -33,7 +36,7 @@
   <button
     type="button"
     class="chip {% if not event_type %}active{% endif %}"
-    hx-get="/app/partials/history"
+    hx-get="/app/partials/history{% if search %}?search={{ search | urlencode }}{% endif %}"
     hx-target="#app-content"
     hx-swap="innerHTML"
   >Все</button>
@@ -41,7 +44,7 @@
   <button
     type="button"
     class="chip {% if event_type == code %}active{% endif %}"
-    hx-get="/app/partials/history?event_type={{ code }}"
+    hx-get="/app/partials/history?event_type={{ code }}{% if search %}&search={{ search | urlencode }}{% endif %}"
     hx-target="#app-content"
     hx-swap="innerHTML"
   >{{ label }}</button>
@@ -52,14 +55,14 @@
   {% for ev in events %}
   <article class="card-white">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-      <div style="font-weight:700;font-size:15px;">{{ ev.product_name }}</div>
+      <div style="font-weight:700;font-size:15px;overflow-wrap:anywhere;">{{ ev.product_name }}</div>
       <span class="badge {% if ev.event_type == 'added' or ev.event_type == 'transfer_in' %}badge-ok{% elif ev.event_type == 'discarded' %}badge-danger{% else %}badge-warn{% endif %}">
         {{ event_labels.get(ev.event_type, ev.event_type) }}
       </span>
     </div>
     <div style="font-size:13px;color:var(--text-muted-white);">
-      Изменение: <b>{{ '+' if ev.quantity_delta > 0 else '' }}{{ ev.quantity_delta.normalize() }} {{ unit_labels[ev.unit] }}</b>
-      · Остаток: {{ ev.quantity_after.normalize() }} {{ unit_labels[ev.unit] }}
+      Изменение: <b>{{ '+' if ev.quantity_delta > 0 else '' }}{{ ev.quantity_delta | qty }} {{ unit_labels[ev.unit] }}</b>
+      · Остаток: {{ ev.quantity_after | qty }} {{ unit_labels[ev.unit] }}
     </div>
     <div style="font-size:11px;color:var(--text-muted-white);">
       {{ ev.created_at.strftime('%d.%m.%Y %H:%M') }}
