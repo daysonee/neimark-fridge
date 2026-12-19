@@ -75,4 +75,5 @@ class DealRead(BaseModel):
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None
+    close_reason: str | None = None
     items: list[DealItemRead]

@@ -93,6 +93,7 @@ class Deal(Base):
     completed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
     )
+    close_reason: Mapped[str | None] = mapped_column(String(100))
     items: Mapped[list[DealItem]] = relationship(
         back_populates="deal",
         cascade="all, delete-orphan",

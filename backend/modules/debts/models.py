@@ -105,6 +105,7 @@ class Debt(Base):
     closed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
     )
+    close_reason: Mapped[str | None] = mapped_column(String(100))
     returns: Mapped[list[DebtReturn]] = relationship(
         back_populates="debt",
         order_by="DebtReturn.id",

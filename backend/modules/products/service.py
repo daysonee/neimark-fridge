@@ -6,6 +6,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models import Product, User
+from backend.modules.fridges.service import get_locked_user
 from backend.modules.history.service import add_history_event
 from backend.modules.products.schemas import (
     ProductAdjust,
@@ -80,6 +81,7 @@ async def add_products_to_session(
 ) -> list[ProductRead]:
     """Создаёт продукты и историю в текущей транзакции"""
 
+    user = await get_locked_user(session, user.id)
     products: list[Product] = []
 
     for item in items:
@@ -220,8 +222,8 @@ async def update_product(
     data: ProductUpdate,
 ) -> ProductRead:
     """Обновляет разрешённые поля карточки продукта."""
+    user = await get_locked_user(session, user.id)
     product = await get_owned_product(session, user.id, product_id, lock=True)
-
     changes = data.model_dump(exclude_unset=True)
 
     if changes.get("visibility") == "public" and user.fridge_id is None:

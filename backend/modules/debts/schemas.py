@@ -66,6 +66,7 @@ class DebtRead(BaseModel):
     due_date: date | None
     created_at: datetime
     closed_at: datetime | None
+    close_reason: str | None = None
 
 
 class DebtDetailRead(DebtRead):

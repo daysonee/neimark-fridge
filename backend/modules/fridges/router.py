@@ -1,14 +1,18 @@
 from fastapi import APIRouter, HTTPException, status
 
 from backend.core.dependencies import CurrentUser, SessionDep
-from backend.modules.fridges import service
+from backend.modules.fridges import membership, service
 from backend.modules.fridges.schemas import (
     FridgeCreate,
     FridgeInvite,
     FridgeJoin,
     FridgeRead,
+    LeavePreview,
+    LeaveRequest,
+    LeaveResponse,
+    MembershipUpdate,
 )
-from backend.modules.users.schemas import MemberRead
+from backend.modules.users.schemas import MemberRead, UserRead
 
 router = APIRouter(prefix="/fridges", tags=["Fridges"])
 
@@ -57,3 +61,25 @@ async def get_invite(session: SessionDep, user: CurrentUser) -> FridgeInvite:
             detail="Холодильник не найден",
         )
     return FridgeInvite(code=fridge.invite_code)
+
+
+@router.patch("/current/membership")
+async def edit_membership(
+    data: MembershipUpdate, session: SessionDep, user: CurrentUser
+) -> UserRead:
+    """Изменяет номер комнаты пользователя"""
+    return await membership.update_membership(session, user.id, data)
+
+
+@router.get("/current/leave-preview")
+async def preview_leave(session: SessionDep, user: CurrentUser) -> LeavePreview:
+    """Показывает последствия выхода из холодильника"""
+    return await membership.get_leave_preview(session, user)
+
+
+@router.post("/current/leave")
+async def leave_current_fridge(
+    data: LeaveRequest, session: SessionDep, user: CurrentUser
+) -> LeaveResponse:
+    """Выполняет подтверждённый выход из холодильника"""
+    return await membership.leave_fridge(session, user, data)

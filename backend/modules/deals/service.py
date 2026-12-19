@@ -9,6 +9,7 @@ from sqlalchemy.orm import selectinload
 
 from backend.models import Deal, DealItem, Debt, Product, User
 from backend.modules.deals.schemas import DealCreate, DealRead
+from backend.modules.fridges.service import lock_fridge
 from backend.modules.history.service import add_history_event
 from backend.modules.products.service import validate_piece_quantity
 
@@ -80,6 +81,15 @@ async def create_deal(session: AsyncSession, user: User, data: DealCreate) -> De
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Для обмена необходимо состоять в холодильнике",
         )
+    fridge_id = user.fridge_id
+    await lock_fridge(session, fridge_id)
+    await session.refresh(user)
+    if user.fridge_id != fridge_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Принадлежность холодильнику изменилась",
+        )
+
     today = datetime.now(ZoneInfo("Europe/Moscow")).date()
     if data.due_date is not None and data.due_date < today:
         raise HTTPException(
