@@ -17,6 +17,7 @@ from backend.modules.fridges.schemas import (
     MembershipUpdate,
 )
 from backend.modules.fridges.service import get_locked_user, lock_fridge
+from backend.modules.notifications.service import notify_user
 from backend.modules.users.schemas import UserRead
 
 LEAVE_REASON = "Выход из холодильника"
@@ -194,8 +195,28 @@ async def leave_fridge(
     for deal in deals:
         deal.status = "cancelled"
         deal.close_reason = LEAVE_REASON
+        recipient_id = (
+            deal.recipient_id if deal.initiator_id == user.id else deal.initiator_id
+        )
+        await notify_user(
+            session,
+            recipient_id,
+            "deal.cancelled",
+            deal.id,
+            f"Сделка №{deal.id} отменена. Другой участник вышел из холодильника.",
+        )
 
     annul_debts(debts)
+    for debt in debts:
+        recipient_id = debt.creditor_id if debt.debtor_id == user.id else debt.debtor_id
+        await notify_user(
+            session,
+            recipient_id,
+            "debt.annulled",
+            debt.id,
+            f"Долг №{debt.id} аннулирован. Другой участник вышел из холодильника.",
+        )
+
     user.fridge_id = None
     user.room = None
     await session.commit()

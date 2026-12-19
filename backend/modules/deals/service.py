@@ -11,6 +11,7 @@ from backend.models import Deal, DealItem, Debt, Product, User
 from backend.modules.deals.schemas import DealCreate, DealRead
 from backend.modules.fridges.service import lock_fridge
 from backend.modules.history.service import add_history_event
+from backend.modules.notifications.service import notify_user
 from backend.modules.products.service import validate_piece_quantity
 
 
@@ -160,6 +161,13 @@ async def create_deal(session: AsyncSession, user: User, data: DealCreate) -> De
 
     session.add(deal)
     await session.flush()
+    await notify_user(
+        session,
+        deal.recipient_id,
+        "deal.requested",
+        deal.id,
+        f"У вас запрос на продукт «{product.name}». Сделка №{deal.id}.",
+    )
     result = DealRead.model_validate(deal)
     await session.commit()
     return result
@@ -291,6 +299,13 @@ async def accept_deal(session: AsyncSession, user_id: int, deal_id: int) -> Deal
         products[item.product_id].reserved_quantity += item.quantity
 
     deal.status = "accepted"
+    await notify_user(
+        session,
+        deal.initiator_id,
+        "deal.accepted",
+        deal.id,
+        f"Ваш запрос по сделке №{deal.id} принят. Продукты зарезервированы.",
+    )
     return await commit_deal(session, deal)
 
 
@@ -314,6 +329,13 @@ async def reject_deal(session: AsyncSession, user_id: int, deal_id: int) -> Deal
             detail="Сделка уже обработана",
         )
     deal.status = "rejected"
+    await notify_user(
+        session,
+        deal.initiator_id,
+        "deal.rejected",
+        deal.id,
+        f"Ваш запрос по сделке №{deal.id} отклонён.",
+    )
     return await commit_deal(session, deal)
 
 
@@ -356,6 +378,16 @@ async def cancel_deal(session: AsyncSession, user_id: int, deal_id: int) -> Deal
         for item in deal.items:
             products[item.product_id].reserved_quantity -= item.quantity
     deal.status = "cancelled"
+    recipient_id = (
+        deal.recipient_id if user_id == deal.initiator_id else deal.initiator_id
+    )
+    await notify_user(
+        session,
+        recipient_id,
+        "deal.cancelled",
+        deal.id,
+        f"Сделка №{deal.id} отменена другим участником.",
+    )
     return await commit_deal(session, deal)
 
 
@@ -502,6 +534,14 @@ async def confirm_deal(session: AsyncSession, user_id: int, deal_id: int) -> Dea
             )
     deal.status = "completed"
     deal.completed_at = datetime.now(UTC)
+    for participant_id in (deal.initiator_id, deal.recipient_id):
+        await notify_user(
+            session,
+            participant_id,
+            "deal.completed",
+            deal.id,
+            f"Сделка №{deal.id} завершена. Запасы продуктов обновлены.",
+        )
     return await commit_deal(session, deal)
 
 

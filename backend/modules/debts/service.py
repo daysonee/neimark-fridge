@@ -14,6 +14,7 @@ from backend.modules.debts.schemas import (
     DebtReturnCreate,
     DebtRole,
 )
+from backend.modules.notifications.service import notify_user
 
 
 async def get_user_debt(
@@ -205,13 +206,21 @@ async def request_debt_return(
             status_code=status.HTTP_409_CONFLICT,
             detail="Уже существует заявка на возврат",
         )
-    debt.returns.append(
-        DebtReturn(
-            operation_id=operation_id,
-            initiated_by=user_id,
-            quantity=data.quantity,
-            status="pending",
-        )
+    return_request = DebtReturn(
+        operation_id=operation_id,
+        initiated_by=user_id,
+        quantity=data.quantity,
+        status="pending",
+    )
+    debt.returns.append(return_request)
+    await session.flush()
+    await notify_user(
+        session,
+        debt.creditor_id,
+        "debt.return_requested",
+        debt.id,
+        f"Поступила заявка на возврат долга №{debt.id}. Продукт «{debt.product_name}».",
+        occurrence=str(return_request.id),
     )
     return await commit_debt(session, debt)
 
@@ -260,6 +269,16 @@ async def resolve_return_request(
         apply_return(debt, return_request.quantity)
     return_request.status = target_status
     return_request.resolved_at = datetime.now(UTC)
+    await notify_user(
+        session,
+        debt.debtor_id,
+        "debt.return_confirmed" if approve else "debt.return_rejected",
+        debt.id,
+        f"Возврат по долгу №{debt.id} подтверждён."
+        if approve
+        else f"Заявка на возврат долга №{debt.id} отклонена.",
+        occurrence=str(return_request.id),
+    )
     return await commit_debt(session, debt)
 
 
@@ -293,14 +312,22 @@ async def register_direct_return(
             detail="Сначала обработайте существующую заявку на возврат",
         )
     apply_return(debt, data.quantity)
-    debt.returns.append(
-        DebtReturn(
-            operation_id=operation_id,
-            initiated_by=user_id,
-            quantity=data.quantity,
-            status="confirmed",
-            resolved_at=datetime.now(UTC),
-        )
+    return_record = DebtReturn(
+        operation_id=operation_id,
+        initiated_by=user_id,
+        quantity=data.quantity,
+        status="confirmed",
+        resolved_at=datetime.now(UTC),
+    )
+    debt.returns.append(return_record)
+    await session.flush()
+    await notify_user(
+        session,
+        debt.debtor_id,
+        "debt.return_confirmed",
+        debt.id,
+        f"Кредитор зарегистрировал возврат по долгу №{debt.id}.",
+        occurrence=str(return_record.id),
     )
     return await commit_debt(session, debt)
 
@@ -329,4 +356,11 @@ async def forgive_debt(
         pending_return.resolved_at = now
     debt.status = "forgiven"
     debt.closed_at = now
+    await notify_user(
+        session,
+        debt.debtor_id,
+        "debt.forgiven",
+        debt.id,
+        f"Вам простили долг №{debt.id}. Продукт «{debt.product_name}».",
+    )
     return await commit_debt(session, debt)
