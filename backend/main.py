@@ -11,6 +11,7 @@ from backend.modules.deals.router import router as deals_router
 from backend.modules.debts.router import router as debts_router
 from backend.modules.fridges.router import router as fridges_router
 from backend.modules.history.router import router as history_router
+from backend.modules.presets.router import router as presets_router
 from backend.modules.products.router import router as products_router
 from backend.modules.recipes.router import router as recipes_router
 from backend.modules.shopping.router import router as shopping_router
@@ -45,6 +46,7 @@ app.include_router(debts_router, prefix="/api/v1")
 app.include_router(shopping_router, prefix="/api/v1")
 app.include_router(statistics_router, prefix="/api/v1")
 app.include_router(barcodes_router, prefix="/api/v1")
+app.include_router(presets_router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["System"])

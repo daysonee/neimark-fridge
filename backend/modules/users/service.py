@@ -20,6 +20,7 @@ async def get_user_by_telegram_id(
 
 
 async def get_settings(session: AsyncSession, user_id: int) -> SettingsRead:
+    """Возвращает настройки пользователя или значения по умолчанию"""
     settings = await session.get(UserSettings, user_id)
     if settings is None:
         return SettingsRead()
@@ -29,6 +30,7 @@ async def get_settings(session: AsyncSession, user_id: int) -> SettingsRead:
 async def update_settings(
     session: AsyncSession, user_id: int, data: SettingsUpdate
 ) -> SettingsRead:
+    """Обновляет только переданные настройки пользователя"""
     changes = data.model_dump(exclude_unset=True)
     statement = (
         insert(UserSettings)

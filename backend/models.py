@@ -3,6 +3,7 @@ from backend.modules.deals.models import Deal, DealItem
 from backend.modules.debts.models import Debt, DebtReturn
 from backend.modules.fridges.models import Fridge
 from backend.modules.history.models import HistoryEvent
+from backend.modules.presets.models import Preset, PresetItem
 from backend.modules.products.models import Product
 from backend.modules.recipes.models import (
     Recipe,
@@ -27,4 +28,6 @@ __all__ = [
     "User",
     "UserSettings",
     "ShoppingItem",
+    "Preset",
+    "PresetItem",
 ]

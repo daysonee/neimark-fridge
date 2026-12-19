@@ -41,6 +41,8 @@ class User(Base):
 
 
 class UserSettings(Base):
+    """Персональные настройки пользователя"""
+
     __tablename__ = "user_settings"
     __table_args__ = (
         CheckConstraint(

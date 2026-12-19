@@ -16,6 +16,7 @@ from backend.modules.users.service import get_settings
 
 
 def test_default_settings() -> None:
+    """Проверяет получение настроек по умолчанию без записи в базу"""
     session = AsyncMock(spec=AsyncSession)
     session.get.return_value = None
     settings = asyncio.run(get_settings(session, 1))
@@ -26,6 +27,7 @@ def test_default_settings() -> None:
 
 
 def test_partial_settings_update() -> None:
+    """Проверяет частичное обновление и валидацию настроек"""
     data = SettingsUpdate(default_expiry_days=None, notify_expiry=False)
     assert data.model_dump(exclude_unset=True) == {
         "default_expiry_days": None,
@@ -37,6 +39,7 @@ def test_partial_settings_update() -> None:
 
 
 def test_recipe_settings() -> None:
+    """Проверяет применение настроек рецепта и правила сохранения"""
     session = AsyncMock(spec=AsyncSession)
     settings = SettingsRead(
         servings=3,

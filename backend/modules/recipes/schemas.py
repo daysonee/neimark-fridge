@@ -29,6 +29,8 @@ class IngredientDraft(BaseModel):
 
 
 class PurchaseDraft(BaseModel):
+    """Предложенный нейросетью ингредиент для покупки"""
+
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=100)
     unit: Unit
@@ -65,6 +67,8 @@ class RecipeIngredient(IngredientDraft):
 
 
 class PurchaseIngredient(PurchaseDraft):
+    """Ингредиент рецепта, который нужно купить"""
+
     status: Literal["purchase"] = "purchase"
     product_id: None = None
 

@@ -15,6 +15,7 @@ async def get_me(user: CurrentUser) -> UserRead:
 
 @router.get("/me/settings")
 async def get_settings(session: SessionDep, user: CurrentUser) -> SettingsRead:
+    """Возвращает настройки пользователя или значения по умолчанию"""
     return await service.get_settings(session, user.id)
 
 
@@ -22,4 +23,5 @@ async def get_settings(session: SessionDep, user: CurrentUser) -> SettingsRead:
 async def update_settings(
     data: SettingsUpdate, session: SessionDep, user: CurrentUser
 ) -> SettingsRead:
+    """Обновляет только переданные настройки пользователя"""
     return await service.update_settings(session, user.id, data)

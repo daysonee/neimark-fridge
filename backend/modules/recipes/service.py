@@ -30,6 +30,7 @@ async def get_available_products(
     allow_neighbor_products: bool = False,
     prioritize_expiring: bool = True,
 ) -> list[Product]:
+    """Выбирает доступные продукты из разрешённых источников"""
     today = datetime.now(ZoneInfo("Europe/Moscow")).date()
     own = Product.owner_id == user_id
     visible = own
@@ -166,6 +167,7 @@ def validate_recipe(
 async def generate_recipe(
     session: AsyncSession, user_id: int, data: RecipeRequest
 ) -> RecipeResponse:
+    """Генерирует рецепт и повторно проверяет доступность ингредиентов"""
     settings = await get_settings(session, user_id)
     defaults = settings.model_dump(include=set(RecipeRequest.model_fields))
     data = RecipeRequest.model_validate(

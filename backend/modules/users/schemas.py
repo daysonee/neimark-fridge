@@ -26,6 +26,8 @@ class MemberRead(BaseModel):
 
 
 class SettingsRead(BaseModel):
+    """Настройки продуктов, рецептов и уведомлений"""
+
     model_config = ConfigDict(from_attributes=True, extra="forbid", strict=True)
 
     default_visibility: Visibility = "private"
@@ -42,8 +44,11 @@ class SettingsRead(BaseModel):
 
 
 class SettingsUpdate(SettingsRead):
+    """Данные для частичного обновления настроек"""
+
     @model_validator(mode="after")
     def validate_changes(self) -> Self:
+        """Проверяет, что указана хотя бы одна настройка"""
         if not self.model_fields_set:
             raise ValueError("Укажите хотя бы одну настройку")
         return self
