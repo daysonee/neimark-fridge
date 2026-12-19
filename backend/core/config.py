@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     gigachat_model: str = "GigaChat-2"
     gigachat_timeout: float = Field(default=30.0, gt=0)
     gigachat_ca_bundle: str = "certs/russian_trusted_root_ca.pem"
+    gigachat_image_model: str = "GigaChat-2-Pro"
 
 
 settings: Settings = Settings()
