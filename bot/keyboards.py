@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 from typing import Literal
+from urllib.parse import quote
 
 from aiogram.types import (
     InlineKeyboardButton,
@@ -88,6 +89,7 @@ def build_mini_app_keyboard(
 def build_start_inline_keyboard(
     mini_app_url: str,
     invite_code: str | None = None,
+    has_fridge: bool = False,
 ) -> InlineKeyboardMarkup:
     """Создаёт inline-панель быстрых разделов под приветственным сообщением."""
     rows: list[list[InlineKeyboardButton]] = []
@@ -99,6 +101,26 @@ def build_start_inline_keyboard(
                     text="Открыть холодильник НЕЙМАРК",
                     web_app=WebAppInfo(url=url),
                 )
+            ]
+        )
+    if invite_code and not has_fridge and len(invite_code.encode("utf-8")) <= 48:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text="🔑 Вступить в блок по приглашению",
+                    callback_data=f"block:jp:{invite_code}",
+                )
+            ]
+        )
+    elif not has_fridge:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text="➕ Создать блок", callback_data="block:create_start"
+                ),
+                InlineKeyboardButton(
+                    text="🔑 Войти по коду", callback_data="block:join_start"
+                ),
             ]
         )
     rows.extend(
@@ -387,15 +409,102 @@ def build_recipe_inline_keyboard() -> InlineKeyboardMarkup:
     )
 
 
-def build_block_inline_keyboard() -> InlineKeyboardMarkup:
-    """Кнопки под карточкой блока."""
+def build_block_inline_keyboard(
+    *,
+    has_fridge: bool = True,
+    invite_code: str | None = None,
+    fridge_name: str | None = None,
+    bot_username: str = "neimark_fridge_bot",
+) -> InlineKeyboardMarkup:
+    """Кнопки управления блоком, инвайтом и комнатой (как в Mini App)."""
+    if not has_fridge:
+        return InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text="➕ Создать блок кампуса",
+                        callback_data="block:create_start",
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text="🔑 Войти по коду соседа",
+                        callback_data="block:join_start",
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text="🔄 Обновить",
+                        callback_data="menu:block",
+                    )
+                ],
+            ]
+        )
+
+    rows: list[list[InlineKeyboardButton]] = []
+    if invite_code:
+        deep_link = f"https://t.me/{bot_username}?start=invite_{invite_code}"
+        label = f"Присоединяйся к холодильнику «{fridge_name or 'НЕЙМАРК'}»!"
+        share_url = (
+            f"https://t.me/share/url?url={quote(deep_link)}"
+            f"&text={quote(label)}"
+        )
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text="📤 Отправить приглашение соседу",
+                    url=share_url,
+                )
+            ]
+        )
+    rows.extend(
+        [
+            [
+                InlineKeyboardButton(
+                    text="🚪 Сменить комнату", callback_data="block:edit_room"
+                ),
+                InlineKeyboardButton(
+                    text="🏘 Общие продукты", callback_data="menu:fridge:block"
+                ),
+            ],
+            [
+                InlineKeyboardButton(text="🔄 Обновить", callback_data="menu:block"),
+                InlineKeyboardButton(
+                    text="🏃 Выйти из блока", callback_data="block:leave_preview"
+                ),
+            ],
+        ]
+    )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def build_block_cancel_keyboard() -> InlineKeyboardMarkup:
+    """Кнопка отмены пошагового ввода блока или комнаты."""
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
                 InlineKeyboardButton(
-                    text="🏘 Общие продукты", callback_data="menu:fridge:block"
+                    text="✕ Отмена",
+                    callback_data="block:cancel",
+                )
+            ]
+        ]
+    )
+
+
+def build_block_leave_confirm_keyboard() -> InlineKeyboardMarkup:
+    """Кнопки подтверждения или отмены выхода из общего блока."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="⚠️ Да, выйти из блока",
+                    callback_data="block:leave_confirm",
                 ),
-                InlineKeyboardButton(text="🔄 Обновить", callback_data="menu:block"),
+                InlineKeyboardButton(
+                    text="← Отмена",
+                    callback_data="menu:block",
+                ),
             ]
         ]
     )

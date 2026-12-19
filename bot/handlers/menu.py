@@ -8,6 +8,7 @@ from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandObject
 from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from aiogram.types import User as TgUser
 
@@ -25,7 +26,9 @@ from bot.keyboards import (
     BTN_FRIDGE,
     BTN_RECIPE,
     BTN_SHOPPING,
+    build_block_cancel_keyboard,
     build_block_inline_keyboard,
+    build_block_leave_confirm_keyboard,
     build_consume_picker_keyboard,
     build_exchange_inline_keyboard,
     build_expiry_inline_keyboard,
@@ -36,6 +39,28 @@ from bot.keyboards import (
 )
 
 router = Router(name="menu")
+
+
+class BlockFlowState(StatesGroup):
+    """Пошаговое создание блока, вход по инвайту и смена комнаты в боте."""
+
+    creating_name = State()
+    creating_room = State()
+    joining_code = State()
+    joining_room = State()
+    editing_room = State()
+
+
+def normalize_invite_input(raw: str) -> str:
+    """Извлекает чистый инвайт-код из текста, ссылки t.me или ссылки Mini App."""
+    cleaned = raw.strip()
+    if "start=invite_" in cleaned:
+        cleaned = cleaned.split("start=invite_", maxsplit=1)[1].split("&")[0]
+    elif "invite=" in cleaned:
+        cleaned = cleaned.split("invite=", maxsplit=1)[1].split("&")[0]
+    elif cleaned.startswith("invite_"):
+        cleaned = cleaned.removeprefix("invite_")
+    return cleaned.strip()
 
 DEAL_TYPE_LABELS: dict[str, str] = {
     "loan": "Одалживание",
@@ -241,32 +266,41 @@ async def _build_exchange_view(
 async def _build_block_view(
     tg_user: TgUser,
     api_client: BackendClient,
+    bot_username: str = "neimark_fridge_bot",
 ) -> tuple[str, InlineKeyboardMarkup]:
     auth = await api_client.authenticate_user(to_telegram_user(tg_user))
     fridge = await api_client.get_current_fridge(auth.access_token)
     if fridge is None:
         text = (
             "🏠 <b>Мой блок</b>\n\n"
-            "Активен <b>персональный режим</b> (все продукты видны только вам).\n\n"
-            "Чтобы присоединиться к блоку соседа прямо в боте, отправьте команду:\n"
-            "<code>/join КОД_ПРИГЛАШЕНИЯ КОМНАТА</code>\n"
-            "Например: <code>/join NEIMARK-405 405Б</code>"
+            "Активен <b>персональный режим</b> — все продукты видны только вам.\n\n"
+            "Выберите действие кнопками ниже:\n"
+            "• <b>Создать блок кампуса</b> — для этажа или секции\n"
+            "• <b>Войти по коду соседа</b> — по инвайт-коду или ссылке"
         )
-        return text, build_block_inline_keyboard()
+        return text, build_block_inline_keyboard(has_fridge=False)
 
     members = await api_client.get_fridge_members(auth.access_token)
     invite = await api_client.get_fridge_invite(auth.access_token)
+    deep_link = f"https://t.me/{bot_username}?start=invite_{invite.code}"
     lines = [
         f"🏠 <b>{escape(fridge.name)}</b>",
         f"Ваша комната: <b>{escape(auth.user.room or 'не указана')}</b>",
-        f"Инвайт-код для соседей: <code>{escape(invite.code)}</code>\n",
+        f"Инвайт-код: <code>{escape(invite.code)}</code>",
+        f"Ссылка-инвайт: {escape(deep_link)}\n",
         f"<b>Участники блока ({len(members)}):</b>",
     ]
     for member in members:
         you = " (вы)" if member.id == auth.user.id else ""
         room = f" · комн. {escape(member.room)}" if member.room else ""
         lines.append(f"• {escape(member.name)}{you}{room}")
-    return "\n".join(lines), build_block_inline_keyboard()
+    kb = build_block_inline_keyboard(
+        has_fridge=True,
+        invite_code=invite.code,
+        fridge_name=fridge.name,
+        bot_username=bot_username,
+    )
+    return "\n".join(lines), kb
 
 
 async def _build_recipe_view(
@@ -434,13 +468,16 @@ async def handle_block_button(
     message: Message,
     state: FSMContext,
     api_client: BackendClient,
+    bot_username: str = "neimark_fridge_bot",
 ) -> None:
     """Показывает информацию о текущем блоке и инвайт-код."""
     if message.from_user is None:
         return
     await state.clear()
     try:
-        text, kb = await _build_block_view(message.from_user, api_client)
+        text, kb = await _build_block_view(
+            message.from_user, api_client, bot_username=bot_username
+        )
     except BackendAPIError as exc:
         await message.answer(f"Ошибка загрузки блока: {exc.detail}")
         return
@@ -451,40 +488,201 @@ async def handle_block_button(
 async def handle_join_command(
     message: Message,
     command: CommandObject,
+    state: FSMContext,
     api_client: BackendClient,
+    bot_username: str = "neimark_fridge_bot",
 ) -> None:
-    """Присоединяет пользователя к общему блоку командой /join КОД КОМНАТА."""
+    """Вход в блок командой /join [КОД] [КОМНАТА] или запуск пошагового ввода."""
     if message.from_user is None:
         return
     raw_args = (command.args or "").strip().split(maxsplit=1)
-    if len(raw_args) < 2:
+    if not raw_args or not raw_args[0]:
+        await state.set_state(BlockFlowState.joining_code)
         await message.answer(
-            "Укажите инвайт-код и номер комнаты через пробел:\n"
-            "<code>/join КОД_ПРИГЛАШЕНИЯ КОМНАТА</code>"
+            "🔑 <b>Вход в блок по приглашению (шаг 1 из 2)</b>\n"
+            "Отправьте инвайт-код или ссылку-приглашение от соседа:",
+            reply_markup=build_block_cancel_keyboard(),
         )
         return
-    code, room = raw_args[0], raw_args[1]
+    if len(raw_args) == 1:
+        code = normalize_invite_input(raw_args[0])
+        await state.set_state(BlockFlowState.joining_room)
+        await state.update_data(invite_code=code)
+        await message.answer(
+            f"🚪 <b>Вход по коду</b> <code>{escape(code)}</code>\n"
+            "Укажите номер вашей комнаты (например: <code>412Б</code>):",
+            reply_markup=build_block_cancel_keyboard(),
+        )
+        return
+
+    code = normalize_invite_input(raw_args[0])
+    room = raw_args[1].strip()
     try:
         auth = await api_client.authenticate_user(to_telegram_user(message.from_user))
-        fridge = await api_client.join_fridge(auth.access_token, code=code, room=room)
+        await api_client.join_fridge(auth.access_token, code=code, room=room)
+        await state.clear()
+        text, kb = await _build_block_view(
+            message.from_user, api_client, bot_username=bot_username
+        )
     except BackendAPIError as exc:
         await message.answer(f"Не удалось вступить в блок: {exc.detail}")
         return
+    await message.answer(f"✅ Вы вступили в блок!\n\n{text}", reply_markup=kb)
+
+
+@router.message(BlockFlowState.creating_name, F.text & ~F.text.startswith("/"))
+async def handle_block_create_name(message: Message, state: FSMContext) -> None:
+    """Шаг 1 создания блока: сохраняет название и спрашивает комнату."""
+    if not message.text:
+        return
+    block_name = message.text.strip()[:100]
+    if not block_name:
+        await message.answer("Введите непустое название блока:")
+        return
+    await state.update_data(block_name=block_name)
+    await state.set_state(BlockFlowState.creating_room)
     await message.answer(
-        f"✅ Вы присоединились к блоку <b>{escape(fridge.name)}</b> "
-        f"(комн. {escape(room)})!",
-        reply_markup=build_block_inline_keyboard(),
+        f"🚪 <b>Блок «{escape(block_name)}» (шаг 2 из 2)</b>\n"
+        "Укажите номер вашей комнаты (например: <code>412</code>):",
+        reply_markup=build_block_cancel_keyboard(),
     )
+
+
+@router.message(BlockFlowState.creating_room, F.text & ~F.text.startswith("/"))
+async def handle_block_create_room(
+    message: Message,
+    state: FSMContext,
+    api_client: BackendClient,
+    bot_username: str = "neimark_fridge_bot",
+) -> None:
+    """Шаг 2 создания блока: создаёт холодильник и показывает инвайт."""
+    if message.from_user is None or not message.text:
+        return
+    room = message.text.strip()[:20]
+    data = await state.get_data()
+    block_name = str(data.get("block_name") or "").strip()
+    if not block_name or not room:
+        await state.clear()
+        await message.answer("Данные устарели, попробуйте снова через «🏠 Мой блок».")
+        return
+    try:
+        auth = await api_client.authenticate_user(to_telegram_user(message.from_user))
+        await api_client.create_fridge(auth.access_token, name=block_name, room=room)
+        await state.clear()
+        text, kb = await _build_block_view(
+            message.from_user, api_client, bot_username=bot_username
+        )
+    except BackendAPIError as exc:
+        await state.clear()
+        await message.answer(f"Не удалось создать блок: {exc.detail}")
+        return
+    await message.answer(
+        f"🎉 <b>Блок создан!</b> Перешлите инвайт соседям:\n\n{text}",
+        reply_markup=kb,
+    )
+
+
+@router.message(BlockFlowState.joining_code, F.text & ~F.text.startswith("/"))
+async def handle_block_join_code(message: Message, state: FSMContext) -> None:
+    """Шаг 1 входа по инвайту: принимает код или ссылку и спрашивает комнату."""
+    if not message.text:
+        return
+    code = normalize_invite_input(message.text)
+    if not code or len(code) > 64:
+        await message.answer(
+            "Код некорректен. Отправьте инвайт-код соседа ещё раз:",
+            reply_markup=build_block_cancel_keyboard(),
+        )
+        return
+    await state.update_data(invite_code=code)
+    await state.set_state(BlockFlowState.joining_room)
+    await message.answer(
+        f"🚪 <b>Код:</b> <code>{escape(code)}</code> <b>(шаг 2 из 2)</b>\n"
+        "Укажите номер вашей комнаты (например: <code>412Б</code>):",
+        reply_markup=build_block_cancel_keyboard(),
+    )
+
+
+@router.message(BlockFlowState.joining_room, F.text & ~F.text.startswith("/"))
+async def handle_block_join_room(
+    message: Message,
+    state: FSMContext,
+    api_client: BackendClient,
+    bot_username: str = "neimark_fridge_bot",
+) -> None:
+    """Шаг 2 входа по инвайту: подключает пользователя к блоку с указанной комнатой."""
+    if message.from_user is None or not message.text:
+        return
+    room = message.text.strip()[:20]
+    data = await state.get_data()
+    code = str(data.get("invite_code") or "").strip()
+    if not code or not room:
+        await state.clear()
+        await message.answer("Данные устарели, откройте «🏠 Мой блок».")
+        return
+    try:
+        auth = await api_client.authenticate_user(to_telegram_user(message.from_user))
+        await api_client.join_fridge(auth.access_token, code=code, room=room)
+        await state.clear()
+        text, kb = await _build_block_view(
+            message.from_user, api_client, bot_username=bot_username
+        )
+    except BackendAPIError as exc:
+        if exc.status_code == 404:
+            await state.set_state(BlockFlowState.joining_code)
+            await message.answer(
+                f"❌ {exc.detail}. Проверьте инвайт-код и отправьте его ещё раз:",
+                reply_markup=build_block_cancel_keyboard(),
+            )
+            return
+        await state.clear()
+        await message.answer(f"Не удалось войти в блок: {exc.detail}")
+        return
+    await message.answer(
+        f"✅ <b>Вы присоединились к блоку!</b>\n\n{text}",
+        reply_markup=kb,
+    )
+
+
+@router.message(BlockFlowState.editing_room, F.text & ~F.text.startswith("/"))
+async def handle_block_edit_room(
+    message: Message,
+    state: FSMContext,
+    api_client: BackendClient,
+    bot_username: str = "neimark_fridge_bot",
+) -> None:
+    """Сохраняет новый номер комнаты участника блока."""
+    if message.from_user is None or not message.text:
+        return
+    room = message.text.strip()[:20]
+    if not room:
+        await message.answer("Введите номер комнаты:")
+        return
+    try:
+        auth = await api_client.authenticate_user(to_telegram_user(message.from_user))
+        await api_client.update_room(auth.access_token, room=room)
+        await state.clear()
+        text, kb = await _build_block_view(
+            message.from_user, api_client, bot_username=bot_username
+        )
+    except BackendAPIError as exc:
+        await state.clear()
+        await message.answer(f"Не удалось обновить комнату: {exc.detail}")
+        return
+    await message.answer(f"✅ Комната обновлена!\n\n{text}", reply_markup=kb)
 
 
 @router.callback_query(F.data.startswith("menu:"))
 async def handle_menu_callbacks(
     callback: CallbackQuery,
+    state: FSMContext,
     api_client: BackendClient,
+    bot_username: str = "neimark_fridge_bot",
 ) -> None:
     """Обрабатывает переключение экранов через inline-кнопки в чате."""
     if not callback.data:
         return
+    await state.clear()
     parts = callback.data.split(":")
     section = parts[1] if len(parts) > 1 else ""
 
@@ -538,7 +736,9 @@ async def handle_menu_callbacks(
             return
 
         if section == "block":
-            text, kb = await _build_block_view(callback.from_user, api_client)
+            text, kb = await _build_block_view(
+                callback.from_user, api_client, bot_username=bot_username
+            )
             await _safe_edit(callback, text, reply_markup=kb)
             await callback.answer()
             return
@@ -548,6 +748,115 @@ async def handle_menu_callbacks(
             await _safe_edit(callback, "🍳 Подбираю рецепт из ваших продуктов...")
             text, kb = await _build_recipe_view(callback.from_user, api_client)
             await _safe_edit(callback, text, reply_markup=kb)
+            return
+    except BackendAPIError as exc:
+        await callback.answer(exc.detail, show_alert=True)
+        return
+
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("block:"))
+async def handle_block_callbacks(
+    callback: CallbackQuery,
+    state: FSMContext,
+    api_client: BackendClient,
+    bot_username: str = "neimark_fridge_bot",
+) -> None:
+    """Пошаговое создание блока, вход по инвайту, смена комнаты и выход."""
+    if not callback.data:
+        return
+    parts = callback.data.split(":", maxsplit=2)
+    action = parts[1] if len(parts) > 1 else ""
+
+    try:
+        if action == "cancel":
+            await state.clear()
+            text, kb = await _build_block_view(
+                callback.from_user, api_client, bot_username=bot_username
+            )
+            await _safe_edit(callback, text, reply_markup=kb)
+            await callback.answer("Отменено")
+            return
+
+        if action == "create_start":
+            await state.set_state(BlockFlowState.creating_name)
+            await _safe_edit(
+                callback,
+                "🏢 <b>Создание блока кампуса (шаг 1 из 2)</b>\n\n"
+                "Отправьте название блока или этажа\n"
+                "(например: <code>Корпус 4 · Блок Б</code>):",
+                reply_markup=build_block_cancel_keyboard(),
+            )
+            await callback.answer()
+            return
+
+        if action == "join_start":
+            await state.set_state(BlockFlowState.joining_code)
+            await _safe_edit(
+                callback,
+                "🔑 <b>Вход по коду соседа (шаг 1 из 2)</b>\n\n"
+                "Отправьте инвайт-код или ссылку-приглашение от соседа:",
+                reply_markup=build_block_cancel_keyboard(),
+            )
+            await callback.answer()
+            return
+
+        if action == "jp" and len(parts) == 3:
+            code = normalize_invite_input(parts[2])
+            await state.set_state(BlockFlowState.joining_room)
+            await state.update_data(invite_code=code)
+            await _safe_edit(
+                callback,
+                f"🚪 <b>Вход в блок по коду</b> <code>{escape(code)}</code>\n\n"
+                "Укажите номер вашей комнаты (например: <code>412Б</code>):",
+                reply_markup=build_block_cancel_keyboard(),
+            )
+            await callback.answer()
+            return
+
+        if action == "edit_room":
+            await state.set_state(BlockFlowState.editing_room)
+            await _safe_edit(
+                callback,
+                "🚪 <b>Смена номера комнаты</b>\n\n"
+                "Отправьте новый номер комнаты (например: <code>405А</code>):",
+                reply_markup=build_block_cancel_keyboard(),
+            )
+            await callback.answer()
+            return
+
+        if action == "leave_preview":
+            auth = await api_client.authenticate_user(
+                to_telegram_user(callback.from_user)
+            )
+            preview = await api_client.get_leave_preview(auth.access_token)
+            await _safe_edit(
+                callback,
+                "⚠️ <b>Подтверждение выхода из блока</b>\n\n"
+                f"Будет отменено активных сделок: <b>{len(preview.deals)}</b>\n"
+                f"Аннулировано активных долгов: <b>{len(preview.debts)}</b>\n\n"
+                "Ваши продукты сохранятся у вас в персональном приватном режиме.",
+                reply_markup=build_block_leave_confirm_keyboard(),
+            )
+            await callback.answer()
+            return
+
+        if action == "leave_confirm":
+            auth = await api_client.authenticate_user(
+                to_telegram_user(callback.from_user)
+            )
+            preview = await api_client.get_leave_preview(auth.access_token)
+            res = await api_client.leave_fridge(auth.access_token, preview)
+            text, kb = await _build_block_view(
+                callback.from_user, api_client, bot_username=bot_username
+            )
+            await _safe_edit(
+                callback,
+                f"ℹ️ {escape(res.message)}\n\n{text}",
+                reply_markup=kb,
+            )
+            await callback.answer("Вы вышли из блока")
             return
     except BackendAPIError as exc:
         await callback.answer(exc.detail, show_alert=True)

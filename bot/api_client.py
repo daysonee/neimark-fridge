@@ -8,7 +8,12 @@ from backend.modules.ai.schemas import ImageRecognitionResponse, RecognitionResp
 from backend.modules.auth.schemas import AuthResponse, TelegramUser
 from backend.modules.deals.schemas import DealRead
 from backend.modules.debts.schemas import DebtDetailRead, DebtRead
-from backend.modules.fridges.schemas import FridgeInvite, FridgeRead
+from backend.modules.fridges.schemas import (
+    FridgeInvite,
+    FridgeRead,
+    LeavePreview,
+    LeaveResponse,
+)
 from backend.modules.notifications.schemas import NotificationDelivery
 from backend.modules.products.schemas import (
     ProductConsume,
@@ -17,7 +22,7 @@ from backend.modules.products.schemas import (
 )
 from backend.modules.recipes.schemas import RecipeRequest, RecipeResponse
 from backend.modules.shopping.schemas import ShoppingItemRead, ShoppingTransferItem
-from backend.modules.users.schemas import MemberRead
+from backend.modules.users.schemas import MemberRead, UserRead
 
 
 class BackendAPIError(Exception):
@@ -315,6 +320,21 @@ class BackendClient:
         )
         return FridgeInvite.model_validate(response.json())
 
+    async def create_fridge(
+        self,
+        access_token: str,
+        name: str,
+        room: str,
+    ) -> FridgeRead:
+        """Создаёт новый общий холодильник блока и подключает пользователя."""
+        response = await self._request(
+            "POST",
+            "/api/v1/fridges",
+            headers=self._auth_headers(access_token),
+            json={"name": name, "room": room},
+        )
+        return FridgeRead.model_validate(response.json())
+
     async def join_fridge(
         self,
         access_token: str,
@@ -329,6 +349,46 @@ class BackendClient:
             json={"code": code, "room": room},
         )
         return FridgeRead.model_validate(response.json())
+
+    async def update_room(
+        self,
+        access_token: str,
+        room: str,
+    ) -> UserRead:
+        """Обновляет номер комнаты пользователя в текущем блоке."""
+        response = await self._request(
+            "PATCH",
+            "/api/v1/fridges/current/membership",
+            headers=self._auth_headers(access_token),
+            json={"room": room},
+        )
+        return UserRead.model_validate(response.json())
+
+    async def get_leave_preview(self, access_token: str) -> LeavePreview:
+        """Возвращает предпросмотр последствий выхода из блока."""
+        response = await self._request(
+            "GET",
+            "/api/v1/fridges/current/leave-preview",
+            headers=self._auth_headers(access_token),
+        )
+        return LeavePreview.model_validate(response.json())
+
+    async def leave_fridge(
+        self,
+        access_token: str,
+        preview: LeavePreview,
+    ) -> LeaveResponse:
+        """Выполняет подтверждённый выход пользователя из общего блока."""
+        response = await self._request(
+            "POST",
+            "/api/v1/fridges/current/leave",
+            headers=self._auth_headers(access_token),
+            json={
+                "confirm": True,
+                "preview": preview.model_dump(mode="json"),
+            },
+        )
+        return LeaveResponse.model_validate(response.json())
 
     async def get_shopping_items(
         self,

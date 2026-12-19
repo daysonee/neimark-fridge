@@ -16,10 +16,12 @@ from backend.modules.products.schemas import ProductCreate
 from backend.modules.shopping.schemas import ShoppingItemRead
 from bot.api_client import BackendAPIError, BackendClient
 from bot.formatting import format_qty
+from bot.handlers.menu import normalize_invite_input
 from bot.handlers.recognition import drafts_to_products, format_draft_preview
-from bot.handlers.start import extract_invite_code
+from bot.handlers.start import build_public_app_link, extract_invite_code
 from bot.keyboards import (
     MENU_BUTTON_TEXTS,
+    build_block_inline_keyboard,
     build_draft_confirm_keyboard,
     build_fridge_inline_keyboard,
     build_main_reply_keyboard,
@@ -28,6 +30,7 @@ from bot.keyboards import (
     build_shopping_inline_keyboard,
     build_start_inline_keyboard,
 )
+from bot.main import build_bot_descriptions
 from bot.notifications import deliver_pending_notifications
 
 
@@ -355,3 +358,53 @@ def test_bot_dialog_keyboards() -> None:
     assert "1E+3" not in first_btn.text
     assert first_btn.callback_data == "shop:toggle:10:0"
     assert shop_kb.inline_keyboard[1][0].callback_data == "shop:transfer"
+
+
+def test_bot_invite_onboarding_and_descriptions() -> None:
+    assert normalize_invite_input("NEIMARK-405") == "NEIMARK-405"
+    assert normalize_invite_input("invite_NEIMARK-405") == "NEIMARK-405"
+    assert (
+        normalize_invite_input(
+            "https://t.me/neimark_fridge_bot?start=invite_NEIMARK-405"
+        )
+        == "NEIMARK-405"
+    )
+    assert (
+        normalize_invite_input("http://127.0.0.1:8000/app?invite=NEIMARK-405&x=1")
+        == "NEIMARK-405"
+    )
+
+    assert (
+        build_public_app_link("http://127.0.0.1:8000/app", invite_code="ABC")
+        == "http://127.0.0.1:8000/app?invite=ABC"
+    )
+    desc, short_desc = build_bot_descriptions("http://127.0.0.1:8000/app")
+    assert "http://127.0.0.1:8000/app" in desc
+    assert "http://127.0.0.1:8000/app" in short_desc
+
+    invite_start_kb = build_start_inline_keyboard(
+        "http://127.0.0.1:8000/app",
+        invite_code="CODE123",
+        has_fridge=False,
+    )
+    start_cbs = [
+        btn.callback_data for row in invite_start_kb.inline_keyboard for btn in row
+    ]
+    assert "block:jp:CODE123" in start_cbs
+
+    personal_block_kb = build_block_inline_keyboard(has_fridge=False)
+    personal_cbs = [
+        btn.callback_data for row in personal_block_kb.inline_keyboard for btn in row
+    ]
+    assert "block:create_start" in personal_cbs
+    assert "block:join_start" in personal_cbs
+
+    member_block_kb = build_block_inline_keyboard(
+        has_fridge=True,
+        invite_code="CODE123",
+        fridge_name="Блок 405",
+    )
+    share_btn = member_block_kb.inline_keyboard[0][0]
+    assert share_btn.url is not None
+    assert "https://t.me/share/url" in share_btn.url
+    assert "invite_CODE123" in share_btn.url
