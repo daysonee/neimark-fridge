@@ -23,6 +23,7 @@ from backend.modules.recipes.schemas import (
     RecipeCreate,
     SavedRecipeResponse,
 )
+from backend.modules.recipes.schemas import RecipeIngredient as IngredientRead
 from backend.modules.recipes.service import get_available_products
 
 
@@ -70,7 +71,17 @@ async def save_recipe(
 ) -> SavedRecipeResponse:
     """Сохраняет рецепт и проверяет принадлежность продуктов"""
 
-    quantities = get_quantities(list(data.ingredients))
+    own = [
+        item
+        for item in data.ingredients
+        if isinstance(item, IngredientRead) and item.status == "own"
+    ]
+    if len(own) != len(data.ingredients):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Перед сохранением выберите свои продукты для всех ингредиентов",
+        )
+    quantities = get_quantities(list(own))
     products = await get_available_products(
         session,
         user_id,
@@ -87,7 +98,7 @@ async def save_recipe(
         ingredients=[],
     )
 
-    for item in data.ingredients:
+    for item in own:
         product = available.get(item.product_id)
         if product is None:
             raise HTTPException(

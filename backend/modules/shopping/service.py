@@ -177,8 +177,9 @@ async def transfer_shopping_items(
                     "quantity": transfer.quantity,
                     "unit": item.unit,
                     "category": item.category,
-                    "expires_on": transfer.expires_on,
-                    "visibility": transfer.visibility,
+                    **transfer.model_dump(
+                        include={"expires_on", "visibility"}, exclude_unset=True
+                    ),
                 }
             )
         )

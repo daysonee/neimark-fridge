@@ -15,6 +15,9 @@ class RecipeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     servings: int = Field(default=1, ge=1, le=6)
     max_cooking_minutes: int = Field(default=60, ge=5, le=180)
+    allow_neighbor_products: bool = False
+    allow_extra_purchases: bool = False
+    prioritize_expiring: bool = True
 
 
 class IngredientDraft(BaseModel):
@@ -22,6 +25,13 @@ class IngredientDraft(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     product_id: int = Field(gt=0)
+    quantity: PositiveQuantity
+
+
+class PurchaseDraft(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str = Field(min_length=1, max_length=100)
+    unit: Unit
     quantity: PositiveQuantity
 
 
@@ -35,6 +45,7 @@ class RecipeDraft(BaseModel):
     title: str = Field(min_length=1, max_length=150)
     cooking_minutes: int = Field(ge=1, le=180)
     ingredients: list[IngredientDraft] = Field(min_length=1, max_length=30)
+    purchases: list[PurchaseDraft] = Field(default_factory=list, max_length=30)
     steps: list[CookingStep] = Field(min_length=1, max_length=15)
 
 
@@ -50,7 +61,12 @@ class RecipeIngredient(IngredientDraft):
 
     name: str
     unit: Unit
-    status: Literal["own"] = "own"
+    status: Literal["own", "neighbor_request"] = "own"
+
+
+class PurchaseIngredient(PurchaseDraft):
+    status: Literal["purchase"] = "purchase"
+    product_id: None = None
 
 
 class RecipeResponse(BaseModel):
@@ -59,7 +75,7 @@ class RecipeResponse(BaseModel):
     title: str
     servings: int
     cooking_minutes: int
-    ingredients: list[RecipeIngredient]
+    ingredients: list[RecipeIngredient | PurchaseIngredient]
     steps: list[CookingStep]
 
 
@@ -73,7 +89,7 @@ class RecipeCreate(BaseModel):
     title: str = Field(min_length=1, max_length=150)
     servings: int = Field(ge=1, le=6)
     cooking_minutes: int = Field(ge=1, le=180)
-    ingredients: list[RecipeIngredient] = Field(
+    ingredients: list[RecipeIngredient | PurchaseIngredient] = Field(
         min_length=1,
         max_length=30,
     )

@@ -1,5 +1,7 @@
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
 from sqlalchemy import and_, or_, select
@@ -15,6 +17,7 @@ from backend.modules.products.schemas import (
     ProductRead,
     ProductUpdate,
 )
+from backend.modules.users.service import get_settings
 
 
 def product_to_read(product: Product, owner: User) -> ProductRead:
@@ -82,10 +85,20 @@ async def add_products_to_session(
     """Создаёт продукты и историю в текущей транзакции"""
 
     user = await get_locked_user(session, user.id)
+    settings = await get_settings(session, user.id)
+    today = datetime.now(ZoneInfo("Europe/Moscow")).date()
     products: list[Product] = []
 
     for item in items:
-        visibility = item.visibility or "private"
+        visibility = item.visibility or settings.default_visibility
+        expires_on = item.expires_on
+        expiry_source = item.expiry_source
+        if (
+            "expires_on" not in item.model_fields_set
+            and settings.default_expiry_days is not None
+        ):
+            expires_on = today + timedelta(days=settings.default_expiry_days)
+            expiry_source = "estimated"
 
         if user.fridge_id is None:
             visibility = "private"
@@ -98,8 +111,8 @@ async def add_products_to_session(
             unit=item.unit,
             category=item.category,
             visibility=visibility,
-            expires_on=item.expires_on,
-            expiry_source=item.expiry_source,
+            expires_on=expires_on,
+            expiry_source=expiry_source,
             barcode=item.barcode,
         )
 
