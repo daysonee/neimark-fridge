@@ -1,19 +1,26 @@
-from datetime import date
+from datetime import datetime, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import ValidationError
 
-from backend.modules.products.schemas import ProductCreate
+from backend.modules.products.schemas import (
+    ProductBatchCreate,
+    ProductCreate,
+    ProductUpdate,
+)
+from backend.modules.shopping.schemas import ShoppingTransferItem
 
 
 def test_full_product() -> None:
+    tomorrow = datetime.now(ZoneInfo("Europe/Moscow")).date() + timedelta(days=1)
     data = {
         "name": "Молоко",
         "quantity": "750.5",
         "unit": "ml",
         "category": "dairy",
-        "expires_on": "2026-12-25",
+        "expires_on": tomorrow.isoformat(),
         "visibility": "private",
         "expiry_source": "user",
         "barcode": None,
@@ -22,8 +29,28 @@ def test_full_product() -> None:
     product = ProductCreate.model_validate(data)
 
     assert product.quantity == Decimal("750.5")
-    assert product.expires_on == date(2026, 12, 25)
+    assert product.expires_on == tomorrow
     assert product.model_dump(mode="json") == data
+
+
+def test_expiry_date() -> None:
+    """Разрешает сегодняшний день и отклоняет прошедшие даты при записи"""
+    today = datetime.now(ZoneInfo("Europe/Moscow")).date()
+    yesterday = today - timedelta(days=1)
+    data = {"name": "Молоко", "quantity": "500", "unit": "ml"}
+    product = ProductCreate.model_validate({**data, "expires_on": today})
+    assert product.expires_on == today
+    assert ProductUpdate(expires_on=None).expires_on is None
+
+    expired = {**data, "expires_on": yesterday}
+    with pytest.raises(ValidationError, match="Срок годности"):
+        ProductCreate.model_validate(expired)
+    with pytest.raises(ValidationError, match="Срок годности"):
+        ProductBatchCreate.model_validate({"items": [expired]})
+    with pytest.raises(ValidationError, match="Срок годности"):
+        ProductUpdate(expires_on=yesterday)
+    with pytest.raises(ValidationError, match="Срок годности"):
+        ShoppingTransferItem(item_id=1, quantity=Decimal(1), expires_on=yesterday)
 
 
 @pytest.mark.parametrize(("unit", "quantity"), [("g", "1.25"), ("pcs", "2")])

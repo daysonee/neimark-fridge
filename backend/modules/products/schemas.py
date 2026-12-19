@@ -1,8 +1,9 @@
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal, Self
+from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 Unit = Literal["g", "ml", "pcs"]
 Visibility = Literal["private", "public"]
@@ -11,6 +12,16 @@ ExpirySource = Literal["user", "recognized", "estimated", "none"]
 PositiveQuantity = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=3)]
 
 NonNegativeQuantity = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=3)]
+
+
+def validate_expiry_date(value: date) -> date:
+    """Проверяет срок годности новой или изменяемой партии по времени Москвы"""
+    if value < datetime.now(ZoneInfo("Europe/Moscow")).date():
+        raise ValueError("Срок годности не может быть раньше сегодняшней даты")
+    return value
+
+
+ExpiryDate = Annotated[date, AfterValidator(validate_expiry_date)]
 
 
 class ProductCreate(BaseModel):
@@ -26,7 +37,7 @@ class ProductCreate(BaseModel):
     unit: Unit
 
     category: str | None = Field(default=None, max_length=50)
-    expires_on: date | None = None
+    expires_on: ExpiryDate | None = None
     visibility: Visibility | None = None
     expiry_source: ExpirySource = "none"
     barcode: str | None = Field(default=None, max_length=32)
@@ -51,7 +62,7 @@ class ProductUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     category: str | None = Field(default=None, max_length=50)
     visibility: Visibility | None = None
-    expires_on: date | None = None
+    expires_on: ExpiryDate | None = None
 
     @model_validator(mode="after")
     def validate_update(self) -> Self:

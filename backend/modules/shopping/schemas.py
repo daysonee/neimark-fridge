@@ -1,9 +1,10 @@
-from datetime import date, datetime
+from datetime import datetime
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from backend.modules.products.schemas import (
+    ExpiryDate,
     PositiveQuantity,
     Unit,
     Visibility,
@@ -86,7 +87,7 @@ class ShoppingTransferItem(BaseModel):
 
     item_id: int = Field(gt=0)
     quantity: PositiveQuantity
-    expires_on: date | None = None
+    expires_on: ExpiryDate | None = None
     visibility: Visibility = "private"
 
 

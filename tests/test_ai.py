@@ -3,8 +3,28 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.models import User
+from backend.modules.ai.router import recognize_text
+from backend.modules.ai.schemas import RecognitionRequest, RecognitionResponse
 from backend.modules.ai.service import recognize_products
+
+
+def test_recognition_releases_session() -> None:
+    """Проверяет завершение транзакции до запроса к GigaChat"""
+    session = AsyncMock(spec=AsyncSession)
+    data = RecognitionRequest(text="Купил молоко")
+
+    async def recognize(text: str) -> RecognitionResponse:
+        """Проверяет состояние сессии в момент распознавания"""
+        session.rollback.assert_awaited_once()
+        assert text == data.text
+        return RecognitionResponse(items=[])
+
+    with patch("backend.modules.ai.router.recognize_products", recognize):
+        result = asyncio.run(recognize_text(data, User(id=1), session))
+    assert result.items == []
 
 
 @pytest.mark.parametrize(

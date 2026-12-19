@@ -19,9 +19,11 @@ router = APIRouter(prefix="/recognition", tags=["AI"])
 async def recognize_text(
     data: RecognitionRequest,
     user: CurrentUser,
+    session: SessionDep,
 ) -> RecognitionResponse:
     """Распознаёт продукты из текстового описания покупок"""
 
+    await session.rollback()
     return await recognize_products(data.text)
 
 

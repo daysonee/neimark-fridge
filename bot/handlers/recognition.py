@@ -5,6 +5,7 @@ from aiogram import Bot, F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
+from pydantic import ValidationError
 
 from backend.modules.ai.schemas import ImageProductDraft, ProductDraft
 from backend.modules.products.schemas import ProductCreate
@@ -60,8 +61,10 @@ def drafts_to_products(
                     category=draft.category,
                 )
             ready.append(product)
-        except ValueError as exc:
-            skipped.append(f"«{draft.name}» — {exc}")
+        except ValidationError as exc:
+            error = exc.errors()[0]
+            detail = error.get("ctx", {}).get("error") or error["msg"]
+            skipped.append(f"«{draft.name}» — {detail}")
 
     return ready, skipped
 
@@ -195,7 +198,16 @@ async def handle_draft_confirm(
         await state.clear()
         return
 
-    items = [ProductCreate.model_validate(item) for item in raw_items]
+    try:
+        items = [ProductCreate.model_validate(item) for item in raw_items]
+    except ValidationError:
+        await callback.answer(
+            "Черновик устарел. Проверьте сроки годности и добавьте продукты заново",
+            show_alert=True,
+        )
+        await state.clear()
+        return
+
     try:
         auth = await api_client.authenticate_user(to_telegram_user(callback.from_user))
         created = await api_client.create_products_batch(auth.access_token, items)

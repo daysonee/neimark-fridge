@@ -1,10 +1,15 @@
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
+from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models import HistoryEvent, Product
+
+MOSCOW = ZoneInfo("Europe/Moscow")
 
 
 def add_history_event(
@@ -47,9 +52,24 @@ async def get_history(
     search: str | None = None,
     limit: int = 50,
     offset: int = 0,
+    date_from: date | None = None,
+    date_to: date | None = None,
 ) -> list[HistoryEvent]:
-    """Возвращает личную историю пользователя"""
+    """Возвращает личную историю за выбранные московские дни включительно"""
+    if date_from is not None and date_to is not None and date_from > date_to:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Дата начала не может быть позже даты окончания",
+        )
+
     statement = select(HistoryEvent).where(HistoryEvent.user_id == user_id)
+
+    if date_from is not None:
+        start = datetime.combine(date_from, time.min, tzinfo=MOSCOW)
+        statement = statement.where(HistoryEvent.created_at >= start)
+    if date_to is not None and date_to < date.max:
+        end = datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=MOSCOW)
+        statement = statement.where(HistoryEvent.created_at < end)
 
     if product_id is not None:
         statement = statement.where(HistoryEvent.product_id == product_id)
