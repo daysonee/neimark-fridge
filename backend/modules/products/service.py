@@ -73,18 +73,21 @@ async def get_owned_product(
     return product
 
 
-async def create_products(
+async def add_products_to_session(
     session: AsyncSession,
     user: User,
     items: list[ProductCreate],
 ) -> list[ProductRead]:
-    """Создаёт продукты и записывает их добавление в историю"""
+    """Создаёт продукты и историю в текущей транзакции"""
+
     products: list[Product] = []
 
     for item in items:
         visibility = item.visibility or "private"
+
         if user.fridge_id is None:
             visibility = "private"
+
         product = Product(
             owner_id=user.id,
             name=item.name,
@@ -97,6 +100,7 @@ async def create_products(
             expiry_source=item.expiry_source,
             barcode=item.barcode,
         )
+
         session.add(product)
         products.append(product)
 
@@ -111,7 +115,22 @@ async def create_products(
             quantity_before=Decimal("0"),
         )
 
-    result = [product_to_read(product, user) for product in products]
+    return [product_to_read(product, user) for product in products]
+
+
+async def create_products(
+    session: AsyncSession,
+    user: User,
+    items: list[ProductCreate],
+) -> list[ProductRead]:
+    """Создаёт продукты и сохраняет изменения"""
+
+    result = await add_products_to_session(
+        session,
+        user,
+        items,
+    )
+
     await session.commit()
     return result
 

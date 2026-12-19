@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
+from uuid import UUID
 
 from sqlalchemy import (
     BigInteger,
@@ -12,6 +13,8 @@ from sqlalchemy import (
     Index,
     Numeric,
     String,
+    UniqueConstraint,
+    Uuid,
     func,
     text,
 )
@@ -128,12 +131,21 @@ class DebtReturn(Base):
             unique=True,
             postgresql_where=text("status = 'pending'"),
         ),
+        UniqueConstraint(
+            "debt_id",
+            "operation_id",
+            name="uq_debt_returns_operation",
+        ),
     )
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     debt_id: Mapped[int] = mapped_column(
         BigInteger,
         ForeignKey("debts.id"),
         index=True,
+    )
+    operation_id: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        nullable=True,
     )
     initiated_by: Mapped[int] = mapped_column(
         BigInteger,

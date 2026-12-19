@@ -9,6 +9,7 @@ from backend.modules.recipes.models import (
     RecipeCook,
     RecipeIngredient,
 )
+from backend.modules.shopping.models import ShoppingItem
 from backend.modules.users.models import User
 
 __all__ = [
@@ -24,4 +25,5 @@ __all__ = [
     "RecipeCook",
     "RecipeIngredient",
     "User",
+    "ShoppingItem",
 ]
