@@ -7,174 +7,132 @@
 <div class="alert-box alert-err">{{ error }}</div>
 {% endif %}
 
-<div class="section-header">
-  <div class="neimark-heading">
-    <span style="color:var(--brand-coral);font-family:monospace;font-size:18px;">&gt;&gt;</span>
-    <span class="neimark-heading-text">ИИ-Рецепты</span>
-  </div>
-  <span class="badge badge-muted">Сохранённые ({{ saved_recipes | length }})</span>
-</div>
+<section class="mini-flow" aria-labelledby="recipes-title">
+  <header class="mini-flow-header">
+    <h1 class="mini-flow-title" id="recipes-title">Рецепты</h1>
+  </header>
 
-<section class="card-dark-ai">
-  <span class="ai-corner-square"></span>
-  <div style="font-size:14px;font-weight:700;color:var(--brand-coral);">Параметры генерации</div>
-  <form
-    hx-post="/app/partials/recipes/generate"
-    hx-target="#app-content"
-    hx-swap="innerHTML"
-    style="display:flex;flex-direction:column;gap:10px;"
-  >
-    <div style="display:flex;flex-wrap:wrap;gap:8px;">
-      <label class="chip chip-toggle">
+  <section class="card-dark" aria-labelledby="recipe-settings-title">
+    <h2 class="mini-flow-heading" id="recipe-settings-title">Что приготовить из запасов</h2>
+    <form
+      aria-label="Параметры генерации рецепта"
+      hx-post="/app/partials/recipes/generate"
+      hx-target="#app-content"
+      hx-swap="innerHTML"
+      class="mini-flow-form"
+    >
+      <div class="mini-flow-fields">
+        <label class="mini-flow-field">
+          <span class="mini-flow-label">Время, до мин</span>
+          <input class="input-dark" type="number" name="max_cooking_minutes" min="5" max="180" value="{{ settings.max_cooking_minutes }}" />
+        </label>
+        <label class="mini-flow-field">
+          <span class="mini-flow-label">Порции</span>
+          <input class="input-dark" type="number" name="servings" min="1" max="6" value="{{ settings.servings }}" />
+        </label>
+      </div>
+      <label class="mini-flow-option">
         <input type="checkbox" name="prioritize_expiring" value="true" {% if settings.prioritize_expiring %}checked{% endif %} />
-        Скорые сроки
+        Использовать продукты с истекающим сроком
       </label>
       {% if user.fridge_id %}
-      <label class="chip chip-toggle">
+      <label class="mini-flow-option">
         <input type="checkbox" name="allow_neighbor_products" value="true" {% if settings.allow_neighbor_products %}checked{% endif %} />
-        Продукты соседей
+        Учитывать продукты соседей
       </label>
       {% endif %}
-      <label class="chip chip-toggle">
+      <label class="mini-flow-option">
         <input type="checkbox" name="allow_extra_purchases" value="true" {% if settings.allow_extra_purchases %}checked{% endif %} />
-        + Докупить
+        Можно докупить ингредиенты
       </label>
-    </div>
+      <button type="submit" class="btn btn-coral btn-block">Подобрать рецепт через GigaChat</button>
+    </form>
+  </section>
 
-    <div class="form-row">
-      <div style="flex:1;">
-        <label class="form-label-dark">Макс. минут</label>
-        <input
-          class="input-dark"
-          type="number"
-          name="max_cooking_minutes"
-          min="5"
-          max="180"
-          value="{{ settings.max_cooking_minutes }}"
-        />
-      </div>
-      <div style="flex:1;">
-        <label class="form-label-dark">Порций</label>
-        <input
-          class="input-dark"
-          type="number"
-          name="servings"
-          min="1"
-          max="6"
-          value="{{ settings.servings }}"
-        />
-      </div>
-    </div>
+  {% if generated %}
+  <article class="card-white recipe-result">
+    <header class="mini-flow-form">
+      <p class="mini-flow-label">Подобрано GigaChat · {{ generated.cooking_minutes }} мин · {{ generated.servings }} порц.</p>
+      <h2 class="recipe-result-title">{{ generated.title }}</h2>
+    </header>
 
-    <button type="submit" class="btn btn-coral btn-block">✦ Подобрать рецепт через GigaChat</button>
-  </form>
-</section>
+    <section class="mini-flow-form" aria-labelledby="recipe-ingredients-title">
+      <h3 class="mini-flow-heading" id="recipe-ingredients-title">Ингредиенты</h3>
+      <ul class="mini-flow-list">
+        {% for ing in generated.ingredients %}
+        <li class="mini-flow-bar ingredient-row">
+          <span>{{ ing.name }} · <strong>{{ ing.quantity | qty }} {{ unit_labels[ing.unit] }}</strong></span>
+          {% if ing.status == 'own' %}
+            <span class="badge badge-ok">Есть у меня</span>
+          {% elif ing.status == 'neighbor_request' %}
+            <form hx-post="/app/partials/deals/create" hx-target="#app-content" hx-swap="innerHTML">
+              <input type="hidden" name="product_id" value="{{ ing.product_id }}" />
+              <input type="hidden" name="deal_type" value="loan" />
+              <input type="hidden" name="quantity" value="{{ ing.quantity | qty }}" />
+              <button type="submit" class="btn btn-soft-light btn-sm">Запросить</button>
+            </form>
+          {% else %}
+            <form hx-post="/app/partials/shopping/add" hx-target="#app-content" hx-swap="innerHTML">
+              <input type="hidden" name="name" value="{{ ing.name }}" />
+              <input type="hidden" name="quantity" value="{{ ing.quantity | qty }}" />
+              <input type="hidden" name="unit" value="{{ ing.unit }}" />
+              <input type="hidden" name="source" value="recipe" />
+              <button type="submit" class="btn btn-soft-light btn-sm">В покупки</button>
+            </form>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
 
-{% if generated %}
-<article class="card-white">
-  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-    <span class="badge badge-dark">✦ Подобрано ИИ</span>
-    <span style="font-size:12px;font-weight:600;color:var(--text-muted-white);">
-      {{ generated.cooking_minutes }} мин · {{ generated.servings }} порц.
-    </span>
-  </div>
-  <h3 style="font-size:18px;font-weight:700;color:var(--brand-coral);">{{ generated.title }}</h3>
-  <div class="divider-light"></div>
+    <section class="mini-flow-form" aria-labelledby="recipe-steps-title">
+      <h3 class="mini-flow-heading" id="recipe-steps-title">Приготовление</h3>
+      <ol class="recipe-steps">
+        {% for step in generated.steps %}
+        <li>{{ step }}</li>
+        {% endfor %}
+      </ol>
+    </section>
+    <form hx-post="/app/partials/recipes/save" hx-target="#app-content" hx-swap="innerHTML">
+      <input type="hidden" name="payload_json" value="{{ generated_json }}" />
+      <button type="submit" class="btn btn-coral btn-block">Сохранить рецепт</button>
+    </form>
+  </article>
+  {% endif %}
 
-  <div style="font-weight:700;font-size:14px;">Ингредиенты:</div>
-  {% for ing in generated.ingredients %}
-  <div class="ingredient-row">
-    <span style="font-size:13px;">
-      {{ ing.name }} · <b>{{ ing.quantity | qty }} {{ unit_labels[ing.unit] }}</b>
-    </span>
-    {% if ing.status == 'own' %}
-      <span class="badge badge-ok">Есть у меня</span>
-    {% elif ing.status == 'neighbor_request' %}
-      <form
-        hx-post="/app/partials/deals/create"
-        hx-target="#app-content"
-        hx-swap="innerHTML"
-      >
-        <input type="hidden" name="product_id" value="{{ ing.product_id }}" />
-        <input type="hidden" name="deal_type" value="loan" />
-        <input type="hidden" name="quantity" value="{{ ing.quantity | qty }}" />
-        <button type="submit" class="badge badge-public" style="border:none;cursor:pointer;">Запросить</button>
-      </form>
-    {% else %}
-      <form
-        hx-post="/app/partials/shopping/add"
-        hx-target="#app-content"
-        hx-swap="innerHTML"
-      >
-        <input type="hidden" name="name" value="{{ ing.name }}" />
-        <input type="hidden" name="quantity" value="{{ ing.quantity | qty }}" />
-        <input type="hidden" name="unit" value="{{ ing.unit }}" />
-        <input type="hidden" name="source" value="recipe" />
-        <button type="submit" class="badge badge-warn" style="border:none;cursor:pointer;">+ В покупки</button>
-      </form>
-    {% endif %}
-  </div>
-  {% endfor %}
-
-  <div class="divider-light"></div>
-  <div style="font-weight:700;font-size:14px;">Шаги приготовления:</div>
-  <ol style="padding-left:18px;font-size:13px;color:var(--text-muted-white);display:flex;flex-direction:column;gap:4px;">
-    {% for step in generated.steps %}
-    <li>{{ step }}</li>
-    {% endfor %}
-  </ol>
-
-  <form
-    hx-post="/app/partials/recipes/save"
-    hx-target="#app-content"
-    hx-swap="innerHTML"
-  >
-    <input type="hidden" name="payload_json" value="{{ generated_json }}" />
-    <button type="submit" class="btn btn-coral btn-block">Сохранить рецепт</button>
-  </form>
-</article>
-{% endif %}
-
-{% if saved_recipes %}
-  <div style="font-size:13px;font-weight:700;color:var(--text-muted-dark);margin-top:4px;">
-    Сохранённые рецепты
-  </div>
-  {% for recipe in saved_recipes %}
-  <article class="card-dark">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-      <div style="min-width:0;flex:1;">
-        <div style="font-weight:700;font-size:15px;overflow-wrap:anywhere;">{{ recipe.title }}</div>
-        <div style="font-size:12px;color:var(--status-ok);">
-          {{ recipe.cooking_minutes }} мин · {{ recipe.servings }} порц.
-        </div>
-      </div>
-      <form
-        hx-post="/app/partials/recipes/{{ recipe.id }}/cook"
-        hx-target="#app-content"
-        hx-swap="innerHTML"
-      >
-        <button type="submit" class="btn btn-coral btn-sm">Приготовлено →</button>
-      </form>
-    </div>
-    <details class="recipe-details">
-      <summary>Показать ингредиенты и шаги ▾</summary>
-      <div style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted-dark);">
+  {% if saved_recipes %}
+  <section class="mini-flow" aria-labelledby="saved-recipes-title">
+    <h2 class="mini-flow-heading" id="saved-recipes-title">Сохранённые рецепты</h2>
+    {% for recipe in saved_recipes %}
+    <article class="card-dark">
+      <div class="mini-flow-bar">
         <div>
-          <b style="color:var(--text-on-dark);">Ингредиенты:</b>
-          {% for ing in recipe.ingredients %}
-            <div>• {{ ing.name }} — {{ ing.quantity | qty }} {{ unit_labels[ing.unit] }}</div>
-          {% endfor %}
+          <h3 class="mini-flow-heading">{{ recipe.title }}</h3>
+          <p class="mini-flow-label">{{ recipe.cooking_minutes }} мин · {{ recipe.servings }} порц.</p>
         </div>
-        <div>
-          <b style="color:var(--text-on-dark);">Шаги:</b>
-          <ol style="padding-left:16px;margin-top:2px;display:flex;flex-direction:column;gap:3px;">
+        <form hx-post="/app/partials/recipes/{{ recipe.id }}/cook" hx-target="#app-content" hx-swap="innerHTML">
+          <button type="submit" class="btn btn-surface btn-sm">Приготовлено</button>
+        </form>
+      </div>
+      <details class="recipe-details">
+        <summary>Ингредиенты и шаги</summary>
+        <div class="mini-flow-form mini-flow-copy">
+          <h4>Ингредиенты</h4>
+          <ul class="recipe-steps">
+            {% for ing in recipe.ingredients %}
+            <li>{{ ing.name }} · {{ ing.quantity | qty }} {{ unit_labels[ing.unit] }}</li>
+            {% endfor %}
+          </ul>
+          <h4>Приготовление</h4>
+          <ol class="recipe-steps">
             {% for step in recipe.steps %}
             <li>{{ step }}</li>
             {% endfor %}
           </ol>
         </div>
-      </div>
-    </details>
-  </article>
-  {% endfor %}
-{% endif %}
+      </details>
+    </article>
+    {% endfor %}
+  </section>
+  {% endif %}
+</section>

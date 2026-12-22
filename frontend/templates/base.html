@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>НЕЙМАРК · Виртуальный холодильник</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -19,46 +19,55 @@
     <div class="htmx-progress" aria-hidden="true"></div>
     <header class="tg-topbar">
       <button type="button" id="topbar-left-btn" class="tg-topbar-action" onclick="handleTopLeftAction()">Закрыть</button>
-      <div class="tg-topbar-title">
-        <div class="tg-topbar-brand">НЕЙМАРК <span>· Холодильник</span></div>
-        <div class="tg-topbar-sub">мини-приложение кампуса</div>
-      </div>
+      <div class="tg-topbar-brand">НЕЙМАРК</div>
       <button
         type="button"
-        class="tg-topbar-dots"
+        class="tg-topbar-profile"
         aria-label="Профиль"
         onclick="navigateTab('profile', '/app/partials/profile')"
-      >•••</button>
+      >
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="8" r="3.5" />
+          <path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1" />
+        </svg>
+      </button>
     </header>
 
     <main id="app-content" class="app-content">
-      <div class="card-dark" id="auth-loading">
-        <div class="neimark-heading">
-          <span class="neimark-heading-text">НЕЙМАРК</span>
-        </div>
-        <p style="color: var(--text-muted-dark);">Подключаемся к вашему профилю Telegram...</p>
-      </div>
+      <p class="empty-state" id="auth-loading" role="status">Подключаем профиль Telegram</p>
     </main>
 
-    <nav class="bottom-nav" id="bottom-nav" style="display: none;">
-      <button type="button" class="nav-item active" data-tab="fridge" onclick="navigateTab('fridge', '/app/partials/fridge')">
-        <span class="nav-icon-wrap">❄</span>
+    <nav class="bottom-nav" id="bottom-nav" aria-label="Разделы приложения" style="display: none;">
+      <button type="button" class="nav-item active" data-tab="fridge" aria-current="page" onclick="navigateTab('fridge', '/app/partials/fridge')">
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="6" y="3" width="12" height="18" rx="2" />
+          <path d="M6 10h12M9 6v1M9 13v3" />
+        </svg>
         <span>Холодильник</span>
       </button>
       <button type="button" class="nav-item" data-tab="exchange" onclick="navigateTab('exchange', '/app/partials/exchange')">
-        <span class="nav-icon-wrap">⇄</span>
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4" />
+        </svg>
         <span>Обмен</span>
       </button>
       <button type="button" class="nav-item" data-tab="recipes" onclick="navigateTab('recipes', '/app/partials/recipes')">
-        <span class="nav-icon-wrap">✦</span>
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 11h12v6a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3v-6Zm-3 2h3m12 0h3M5 8h14m-9 0V6a2 2 0 0 1 4 0v2" />
+        </svg>
         <span>Рецепты</span>
       </button>
       <button type="button" class="nav-item" data-tab="shopping" onclick="navigateTab('shopping', '/app/partials/shopping')">
-        <span class="nav-icon-wrap">✓</span>
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 10h18l-2 8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2l-2-8Zm4 0 3-6m7 6-3-6m-5 9 1 4m5-4-1 4" />
+        </svg>
         <span>Покупки</span>
       </button>
       <button type="button" class="nav-item" data-tab="profile" onclick="navigateTab('profile', '/app/partials/profile')">
-        <span class="nav-icon-wrap">●</span>
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="8" r="3.5" />
+          <path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1" />
+        </svg>
         <span>Профиль</span>
       </button>
     </nav>
@@ -115,7 +124,13 @@
       if (!nav) return;
       nav.style.display = tab === "onboarding" ? "none" : "grid";
       nav.querySelectorAll(".nav-item").forEach((btn) => {
-        btn.classList.toggle("active", btn.dataset.tab === tab);
+        const active = btn.dataset.tab === tab;
+        btn.classList.toggle("active", active);
+        if (active) {
+          btn.setAttribute("aria-current", "page");
+        } else {
+          btn.removeAttribute("aria-current");
+        }
       });
       syncTopbarAction();
     }
@@ -124,6 +139,12 @@
       setActiveTab(tab);
       window.scrollTo({ top: 0, behavior: "instant" });
       htmx.ajax("GET", url, { target: "#app-content", swap: "innerHTML" });
+    }
+
+    function togglePanel(button) {
+      const panel = document.getElementById(button.getAttribute("aria-controls"));
+      panel.hidden = !panel.hidden;
+      button.setAttribute("aria-expanded", String(!panel.hidden));
     }
 
     document.body.addEventListener("htmx:beforeRequest", function () {
@@ -179,15 +200,22 @@
       if (!token) {
         const container = document.getElementById("app-content");
         container.innerHTML = `
-          <div class="card-dark-coral">
-            <div style="font-weight:700;color:var(--brand-coral);">Запуск вне Telegram</div>
-            <p style="color:var(--text-muted-dark);font-size:13px;">
-              Откройте приложение через Telegram-бота (<code>/start</code>), чтобы авторизоваться автоматически.
-              Для локальной отладки можно вставить JWT-токен ниже:
-            </p>
-            <input id="dev-jwt-input" class="input-dark" placeholder="Bearer JWT token" />
-            <button class="btn btn-coral btn-block" onclick="saveDevToken()">Войти по токену</button>
-          </div>
+          <section class="mini-flow" aria-labelledby="login-title">
+            <section class="card-dark">
+              <h1 class="mini-flow-title" id="login-title">Вход в холодильник</h1>
+              <p class="mini-flow-copy">Откройте мини-приложение через Telegram-бота.</p>
+              <details class="recipe-details">
+                <summary>Вход для локальной отладки</summary>
+                <div class="mini-flow-form">
+                  <label class="mini-flow-field" for="dev-jwt-input">
+                    <span class="mini-flow-label">JWT-токен</span>
+                    <input id="dev-jwt-input" class="input-dark" type="password" autocomplete="off" />
+                  </label>
+                  <button type="button" class="btn btn-surface btn-block" onclick="saveDevToken()">Войти по токену</button>
+                </div>
+              </details>
+            </section>
+          </section>
         `;
         return;
       }

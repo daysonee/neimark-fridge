@@ -7,334 +7,343 @@
 <div class="alert-box alert-err">{{ error }}</div>
 {% endif %}
 
-<div class="section-header">
-  <div class="section-title-group">
-    <div class="neimark-heading">
-      <span style="color:var(--brand-coral);font-family:monospace;font-size:18px;">&gt;&gt;</span>
-      <span class="neimark-heading-text">Холодильник</span>
+<section class="fridge-screen" aria-labelledby="fridge-title">
+  <header class="fridge-header">
+    <div>
+      <p class="fridge-context">
+        <span class="fridge-context-mark" aria-hidden="true">&gt;&gt;</span>
+        <span>
+          {% if fridge %}
+            {{ fridge.name }}{% if user.room %} · Комната {{ user.room }}{% endif %}
+          {% else %}
+            Персональный режим
+          {% endif %}
+        </span>
+      </p>
+      <h1 class="fridge-title" id="fridge-title">Холодильник</h1>
     </div>
-    <div class="neimark-subtitle">
-      {% if fridge %}
-        {{ fridge.name }}{% if user.room %} · Комната {{ user.room }}{% endif %}
-      {% else %}
-        Персональный режим
+    <div class="fridge-header-actions">
+      <button
+        type="button"
+        class="btn btn-coral"
+        hx-get="/app/partials/add-product"
+        hx-target="#app-content"
+        hx-swap="innerHTML"
+      >Добавить продукт</button>
+      <button
+        type="button"
+        class="btn btn-surface"
+        hx-get="/app/partials/history"
+        hx-target="#app-content"
+        hx-swap="innerHTML"
+      >История</button>
+    </div>
+  </header>
+
+  {% if fridge %}
+  {% set is_admin = fridge.creator_id == user.id %}
+  <div class="fridge-scope">
+    <div class="segmented segmented-flat{% if is_admin %} segmented-3{% endif %}" role="group" aria-label="Чьи продукты показать">
+      <button
+        type="button"
+        class="segmented-btn{% if scope == 'mine' %} active{% endif %}"
+        aria-pressed="{{ 'true' if scope == 'mine' else 'false' }}"
+        hx-get="/app/partials/fridge?scope=mine"
+        hx-target="#app-content"
+        hx-swap="innerHTML"
+      >Мои <span class="fridge-scope-count">{{ mine_count }}</span></button>
+      <button
+        type="button"
+        class="segmented-btn{% if scope == 'block' %} active{% endif %}"
+        aria-pressed="{{ 'true' if scope == 'block' else 'false' }}"
+        hx-get="/app/partials/fridge?scope=block"
+        hx-target="#app-content"
+        hx-swap="innerHTML"
+      >Публичные <span class="fridge-scope-count">{{ block_count }}</span></button>
+      {% if is_admin %}
+      <button
+        type="button"
+        class="segmented-btn{% if scope == 'admin' %} active{% endif %}"
+        aria-pressed="{{ 'true' if scope == 'admin' else 'false' }}"
+        hx-get="/app/partials/fridge?scope=admin"
+        hx-target="#app-content"
+      >Весь блок</button>
       {% endif %}
     </div>
+    {% if fridge.creator_id %}
+    <p class="fridge-scope-note">
+      {% if is_admin %}Вы можете менять продукты всего блока.
+      {% else %}Администратор блока может видеть и менять приватные продукты.{% endif %}
+    </p>
+    {% endif %}
   </div>
-  <div style="display:flex;gap:6px;">
-    <button
-      type="button"
-      class="btn btn-surface btn-sm"
-      hx-get="/app/partials/history"
-      hx-target="#app-content"
-      hx-swap="innerHTML"
-    >История</button>
-    <button
-      type="button"
-      class="btn btn-coral btn-sm"
-      hx-get="/app/partials/add-product"
-      hx-target="#app-content"
-      hx-swap="innerHTML"
-    >+ Добавить</button>
-  </div>
-</div>
-
-{% if fridge %}
-{% set is_admin = fridge.creator_id == user.id %}
-<div class="segmented{% if is_admin %} segmented-3{% endif %}">
-  <button
-    type="button"
-    class="segmented-btn {% if scope == 'mine' %}active{% endif %}"
-    hx-get="/app/partials/fridge?scope=mine"
-    hx-target="#app-content"
-    hx-swap="innerHTML"
-  >Мои ({{ mine_count }})</button>
-  <button
-    type="button"
-    class="segmented-btn {% if scope == 'block' %}active{% endif %}"
-    hx-get="/app/partials/fridge?scope=block"
-    hx-target="#app-content"
-    hx-swap="innerHTML"
-  >Публичные ({{ block_count }})</button>
-  {% if is_admin %}
-  <button type="button" class="segmented-btn {% if scope == 'admin' %}active{% endif %}"
-          hx-get="/app/partials/fridge?scope=admin" hx-target="#app-content">Все блока</button>
   {% endif %}
-</div>
-{% if fridge.creator_id %}
-<small style="color:var(--text-muted-dark)">
-  {% if is_admin %}Вы администратор. Во вкладке «Все блока» можно менять продукты участников.
-  {% else %}Администратор блока видит и может изменять даже приватные продукты.{% endif %}
-</small>
-{% endif %}
-{% endif %}
 
-<div class="chip-row">
-  <button
-    type="button"
-    class="chip {% if not category %}active{% endif %}"
-    hx-get="/app/partials/fridge?scope={{ scope }}"
-    hx-target="#app-content"
-    hx-swap="innerHTML"
-  >Все</button>
-  {% for cat in categories %}
-  <button
-    type="button"
-    class="chip {% if category == cat %}active{% endif %}"
-    hx-get="/app/partials/fridge?scope={{ scope }}&category={{ cat | urlencode }}"
-    hx-target="#app-content"
-    hx-swap="innerHTML"
-  >{{ cat }}</button>
-  {% endfor %}
-</div>
-
-{% if expiring_soon and scope != 'admin' %}
-<div class="card-dark-coral">
-  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-    <div style="font-size:13px;font-weight:700;color:var(--brand-coral);">→ Контроль сроков ({{ expiring_soon | length }})</div>
+  {% if categories %}
+  <div class="chip-row fridge-categories" role="group" aria-label="Категория продуктов">
     <button
       type="button"
-      style="background:none;border:none;color:var(--brand-periwinkle);font-size:12px;font-weight:600;cursor:pointer;"
-      onclick="navigateTab('recipes', '/app/partials/recipes')"
-    >Рецепты →</button>
+      class="chip{% if not category %} active{% endif %}"
+      aria-pressed="{{ 'false' if category else 'true' }}"
+      hx-get="/app/partials/fridge?scope={{ scope }}"
+      hx-target="#app-content"
+      hx-swap="innerHTML"
+    >Все</button>
+    {% for cat in categories %}
+    <button
+      type="button"
+      class="chip{% if category == cat %} active{% endif %}"
+      aria-pressed="{{ 'true' if category == cat else 'false' }}"
+      hx-get="/app/partials/fridge?scope={{ scope }}&category={{ cat | urlencode }}"
+      hx-target="#app-content"
+      hx-swap="innerHTML"
+    >{{ cat }}</button>
+    {% endfor %}
   </div>
+  {% endif %}
+
+  {% if expiring_soon and scope != 'admin' %}
   {% set first_exp = expiring_soon[0] %}
   {% set first_days = (first_exp.expires_on - today).days %}
-  <div style="font-size:13px;color:var(--text-on-dark);">
-    <b>{{ first_exp.name }}</b> ({{ first_exp.available_quantity | qty }} {{ unit_labels[first_exp.unit] }}) —
-    {% if first_days < 0 %}
-      <span style="color:var(--status-danger);">просрочено ({{ first_exp.expires_on.strftime('%d.%m') }})</span>
-    {% elif first_days == 0 %}
-      <span style="color:var(--brand-coral);">истекает сегодня</span>
-    {% else %}
-      годно до {{ first_exp.expires_on.strftime('%d.%m') }}
-    {% endif %}
-    {% if (expiring_soon | length) > 1 %}
-      <span style="color:var(--text-muted-dark);">· ещё {{ (expiring_soon | length) - 1 }}</span>
-    {% endif %}
-  </div>
-</div>
-{% endif %}
+  <aside class="fridge-expiry" aria-labelledby="fridge-expiry-title">
+    <div class="fridge-expiry-summary">
+      <h2 id="fridge-expiry-title">Контроль сроков</h2>
+      <p>
+        {{ first_exp.name }} · {{ first_exp.available_quantity | qty }} {{ unit_labels[first_exp.unit] }} ·
+        {% if first_days < 0 %}
+          <span class="fridge-expiry-status is-overdue">просрочено {{ first_exp.expires_on.strftime('%d.%m') }}</span>
+        {% elif first_days == 0 %}
+          <span class="fridge-expiry-status">срок истекает сегодня</span>
+        {% else %}
+          <span class="fridge-expiry-status">годно до {{ first_exp.expires_on.strftime('%d.%m') }}</span>
+        {% endif %}
+        {% if (expiring_soon | length) > 1 %} · ещё {{ (expiring_soon | length) - 1 }}{% endif %}
+      </p>
+    </div>
+    <button
+      type="button"
+      class="fridge-expiry-link"
+      onclick="navigateTab('recipes', '/app/partials/recipes')"
+    >К рецептам</button>
+  </aside>
+  {% endif %}
 
-{% set action_query = '?scope=admin' if scope == 'admin' else '' %}
-{% if products %}
-  {% for product in products %}
-  <article class="product-card">
-    <div class="product-card-top">
-      <div>
-        <div class="product-name">{{ product.name }}</div>
-        <div class="product-meta">
-          {{ product.category or 'Без категории' }} ·
-          <b>{{ product.available_quantity | qty }} {{ unit_labels[product.unit] }}</b>
-          {% if product.reserved_quantity > 0 %}
-            доступно · в резерве {{ product.reserved_quantity | qty }} {{ unit_labels[product.unit] }}
-          {% endif %}
-          {% if scope in ['block', 'admin'] %}
+  {% set action_query = '?scope=admin' if scope == 'admin' else '' %}
+  {% if products %}
+  <section class="fridge-products" aria-label="Продукты">
+    {% for product in products %}
+    {% set can_edit = product.owner_id == user.id or scope == 'admin' %}
+    <article class="fridge-product">
+      <div class="fridge-product-heading">
+        <h2 class="fridge-product-name">{{ product.name }}</h2>
+        <p class="fridge-product-quantity">{{ product.available_quantity | qty }} {{ unit_labels[product.unit] }}</p>
+        <p class="fridge-product-meta">
+          {{ product.category or 'Без категории' }}
+          {% if scope in ['block', 'admin'] and product.owner_name %}
             · {{ product.owner_name }}{% if product.room %} (комн. {{ product.room }}){% endif %}
           {% endif %}
-        </div>
+        </p>
+        {% if product.reserved_quantity > 0 %}
+        <p class="fridge-product-meta fridge-product-reserved">
+          В резерве {{ product.reserved_quantity | qty }} {{ unit_labels[product.unit] }}
+        </p>
+        {% endif %}
+      </div>
+
+      <div class="fridge-product-status">
+        {% if product.expires_on %}
+          {% set days_left = (product.expires_on - today).days %}
+          <time datetime="{{ product.expires_on }}" class="fridge-product-date{% if days_left <= 0 %} is-urgent{% elif days_left <= 3 %} is-soon{% endif %}">
+            {% if days_left < 0 %}Просрочено {{ product.expires_on.strftime('%d.%m') }}
+            {% elif days_left == 0 %}Истекает сегодня
+            {% elif days_left == 1 %}Истекает завтра
+            {% else %}Годно до {{ product.expires_on.strftime('%d.%m') }}{% endif %}
+            {% if product.expiry_source == 'estimated' %} (оценка){% endif %}
+          </time>
+        {% endif %}
+        <span>{{ 'Публичный' if product.visibility == 'public' else 'Приватный' }}</span>
+      </div>
+
+      <div class="fridge-product-actions">
+        {% if can_edit %}
+          {% if product.available_quantity <= 0 %}
+          <button type="button" class="btn btn-soft-light btn-sm" disabled>Всё в резерве</button>
+          {% elif product.unit == 'pcs' %}
+          <button
+            type="button"
+            class="btn btn-soft-light btn-sm"
+            aria-label="Списать одну штуку: {{ product.name }}"
+            hx-post="/app/partials/products/{{ product.id }}/quick-consume{{ action_query }}"
+            hx-target="#app-content"
+            hx-swap="innerHTML"
+          >−1 шт</button>
+          {% else %}
+          <button
+            type="button"
+            class="btn btn-soft-light btn-sm"
+            hx-post="/app/partials/products/{{ product.id }}/consume-full{{ action_query }}"
+            hx-target="#app-content"
+            hx-swap="innerHTML"
+          >Списать {% if product.reserved_quantity %}доступное{% else %}всё{% endif %}</button>
+          {% endif %}
+          <button
+            type="button"
+            class="btn btn-sm fridge-edit-button"
+            aria-expanded="false"
+            aria-controls="ops-panel-{{ product.id }}"
+            onclick="togglePanel(this)"
+          >Управление</button>
+        {% else %}
+          <button
+            type="button"
+            class="btn btn-soft-light btn-sm"
+            aria-expanded="false"
+            aria-controls="req-form-{{ product.id }}"
+            onclick="togglePanel(this)"
+          >Запросить</button>
+        {% endif %}
       </div>
 
       {% if product.owner_id == user.id or scope == 'admin' %}
-        {% if product.available_quantity <= 0 %}
-        <button type="button" class="btn btn-soft-light btn-sm" disabled>Всё в резерве</button>
-        {% elif product.unit == 'pcs' %}
-        <button
-          type="button"
-          class="btn btn-coral btn-sm"
-          hx-post="/app/partials/products/{{ product.id }}/quick-consume{{ action_query }}"
-          hx-target="#app-content"
-          hx-swap="innerHTML"
-        >−1 шт</button>
-        {% else %}
+      <div
+        id="ops-panel-{{ product.id }}"
+        class="fridge-product-panel"
+        hidden
+      >
         <button
           type="button"
           class="btn btn-soft-light btn-sm"
-          hx-post="/app/partials/products/{{ product.id }}/consume-full{{ action_query }}"
+          hx-post="/app/partials/products/{{ product.id }}/toggle-visibility{{ action_query }}"
           hx-target="#app-content"
           hx-swap="innerHTML"
-        >✓ Списать {% if product.reserved_quantity %}доступное{% else %}всё{% endif %}</button>
-        {% endif %}
-      {% else %}
-        <button
-          type="button"
-          class="btn btn-periwinkle btn-sm"
-          onclick="const f=document.getElementById('req-form-{{ product.id }}');f.style.display=f.style.display==='none'?'flex':'none'"
-        >Запросить</button>
-      {% endif %}
-    </div>
-
-    <div class="product-badges">
-      {% if product.expires_on %}
-        {% set days_left = (product.expires_on - today).days %}
-        {% if days_left <= 1 %}
-          <span class="badge badge-danger">
-            {% if days_left < 0 %}Просрочено · {% elif days_left == 0 %}Сегодня · {% else %}Завтра · {% endif %}
-            {{ product.expires_on.strftime('%d.%m') }}
-          </span>
-        {% elif days_left <= 3 %}
-          <span class="badge badge-warn">
-            {% if product.expiry_source == 'estimated' %}~{% endif %}До {{ product.expires_on.strftime('%d.%m') }}
-            {% if product.expiry_source == 'estimated' %} (оценка){% endif %}
-          </span>
-        {% else %}
-          <span class="badge badge-ok">
-            {% if product.expiry_source == 'estimated' %}~{% endif %}До {{ product.expires_on.strftime('%d.%m') }}
-          </span>
-        {% endif %}
-      {% endif %}
-
-      {% if product.visibility == 'public' %}
-        <span class="badge badge-public">Публичный</span>
-      {% else %}
-        <span class="badge badge-private">Приватный</span>
-      {% endif %}
-
-      {% if product.owner_id == user.id or scope == 'admin' %}
-      <button
-        type="button"
-        class="badge badge-private"
-        style="border:none;cursor:pointer;"
-        hx-post="/app/partials/products/{{ product.id }}/toggle-visibility{{ action_query }}"
-        hx-target="#app-content"
-        hx-swap="innerHTML"
-      >⇄ Сменить видимость</button>
-      <button
-        type="button"
-        class="badge badge-dark"
-        style="border:none;cursor:pointer;"
-        onclick="const p=document.getElementById('ops-panel-{{ product.id }}');p.style.display=p.style.display==='none'?'flex':'none'"
-      >⚙ Правка / Списание</button>
-      {% endif %}
-    </div>
-
-    {% if product.owner_id == user.id or scope == 'admin' %}
-    <div
-      id="ops-panel-{{ product.id }}"
-      style="display:none;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid #eef1f5;"
-    >
-      {% if product.available_quantity > 0 %}
-      <form
-        hx-post="/app/partials/products/{{ product.id }}/consume-partial{{ action_query }}"
-        hx-target="#app-content"
-        hx-swap="innerHTML"
-        class="form-row"
-      >
-        <input
-          class="input-light"
-          name="quantity"
-          type="number"
-          step="{% if product.unit == 'pcs' %}1{% else %}any{% endif %}"
-          min="{% if product.unit == 'pcs' %}1{% else %}0.001{% endif %}"
-          max="{{ product.available_quantity | qty }}"
-          placeholder="Кол-во ({{ unit_labels[product.unit] }})"
-          required
-        />
-        <select name="reason" class="select-light" style="max-width:125px;">
-          <option value="consumed">Съедено</option>
-          <option value="discarded">Испортилось</option>
-        </select>
-        <button type="submit" class="btn btn-coral btn-sm">Списать</button>
-      </form>
-      {% endif %}
-      <small>Общий остаток{% if product.reserved_quantity %} с учётом резерва {{ product.reserved_quantity | qty }} {{ unit_labels[product.unit] }}{% endif %}</small>
-      <form
-        hx-post="/app/partials/products/{{ product.id }}/adjust{{ action_query }}"
-        hx-target="#app-content"
-        hx-swap="innerHTML"
-        class="form-row"
-      >
-        <input
-          class="input-light"
-          name="remaining_quantity"
-          type="number"
-          step="{% if product.unit == 'pcs' %}1{% else %}any{% endif %}"
-          min="{{ product.reserved_quantity | qty }}"
-          value="{{ product.quantity | qty }}"
-          placeholder="Фактический остаток"
-          required
-        />
-        <button type="submit" class="btn btn-dark btn-sm">Задать остаток</button>
-      </form>
-      <form hx-post="/app/partials/products/{{ product.id }}/edit{{ action_query }}"
-            hx-target="#app-content" style="display:grid;gap:6px;grid-template-columns:minmax(0,1fr)">
-        <label class="form-label">Название
-          <input class="input-light" name="name" value="{{ product.name }}" required maxlength="100">
-        </label>
-        <label class="form-label">Категория
-          <input class="input-light" name="category" value="{{ product.category or '' }}" maxlength="50">
-        </label>
-        <label class="form-label">Годен до
-          <input class="input-light" type="date" name="expires_on" value="{{ product.expires_on or '' }}">
-        </label>
-        <button class="btn btn-dark btn-sm" type="submit">Сохранить карточку</button>
-      </form>
-    </div>
-    {% endif %}
-
-    {% if product.owner_id != user.id and scope != 'admin' %}
-    <form
-      id="req-form-{{ product.id }}"
-      hx-post="/app/partials/deals/create"
-      hx-target="#app-content"
-      hx-swap="innerHTML"
-      style="display:none;flex-direction:column;gap:6px;padding-top:6px;border-top:1px solid #eef1f5;"
-    >
-      <input type="hidden" name="product_id" value="{{ product.id }}" />
-      <div class="form-row">
-        <select
-          name="deal_type"
-          class="select-light"
-          onchange="document.getElementById('swap-fields-{{ product.id }}').style.display=this.value==='swap'?'flex':'none'"
+        >Сменить видимость</button>
+        {% if product.available_quantity > 0 %}
+        <form
+          hx-post="/app/partials/products/{{ product.id }}/consume-partial{{ action_query }}"
+          hx-target="#app-content"
+          hx-swap="innerHTML"
+          class="form-row"
         >
-          <option value="loan">Одолжить</option>
-          <option value="gift">Попросить</option>
-          {% if mine_products %}
-          <option value="swap">Обменять</option>
-          {% endif %}
-        </select>
-        <input
-          class="input-light"
-          name="quantity"
-          type="number"
-          step="{% if product.unit == 'pcs' %}1{% else %}any{% endif %}"
-          min="{% if product.unit == 'pcs' %}1{% else %}0.1{% endif %}"
-          max="{{ product.available_quantity | qty }}"
-          value="{% if product.unit == 'pcs' %}1{% else %}{{ product.available_quantity | qty }}{% endif %}"
-          required
-          style="max-width:110px;"
-        />
-      </div>
-      {% if mine_products %}
-      <div id="swap-fields-{{ product.id }}" class="form-row" style="display:none;">
-        <select name="offered_product_id" class="select-light">
-          <option value="">Мой продукт взамен...</option>
-          {% for mp in mine_products %}
-          <option value="{{ mp.id }}">{{ mp.name }} ({{ mp.available_quantity | qty }} {{ unit_labels[mp.unit] }})</option>
-          {% endfor %}
-        </select>
-        <input
-          class="input-light"
-          name="offered_quantity"
-          type="number"
-          step="any"
-          min="0.1"
-          placeholder="Кол-во"
-          style="max-width:96px;"
-        />
+          <input
+            class="input-light"
+            name="quantity"
+            type="number"
+            step="{% if product.unit == 'pcs' %}1{% else %}any{% endif %}"
+            min="{% if product.unit == 'pcs' %}1{% else %}0.001{% endif %}"
+            max="{{ product.available_quantity | qty }}"
+            placeholder="Кол-во ({{ unit_labels[product.unit] }})"
+            required
+          />
+          <select name="reason" class="select-light" style="max-width:125px;">
+            <option value="consumed">Съедено</option>
+            <option value="discarded">Испортилось</option>
+          </select>
+          <button type="submit" class="btn btn-coral btn-sm">Списать</button>
+        </form>
+        {% endif %}
+        <small class="fridge-product-meta">Общий остаток{% if product.reserved_quantity %} с учётом резерва {{ product.reserved_quantity | qty }} {{ unit_labels[product.unit] }}{% endif %}</small>
+        <form
+          hx-post="/app/partials/products/{{ product.id }}/adjust{{ action_query }}"
+          hx-target="#app-content"
+          hx-swap="innerHTML"
+          class="form-row"
+        >
+          <input
+            class="input-light"
+            name="remaining_quantity"
+            type="number"
+            step="{% if product.unit == 'pcs' %}1{% else %}any{% endif %}"
+            min="{{ product.reserved_quantity | qty }}"
+            value="{{ product.quantity | qty }}"
+            placeholder="Фактический остаток"
+            required
+          />
+          <button type="submit" class="btn btn-dark btn-sm">Задать остаток</button>
+        </form>
+        <form hx-post="/app/partials/products/{{ product.id }}/edit{{ action_query }}"
+              hx-target="#app-content" class="fridge-product-edit-form">
+          <label class="form-label">Название
+            <input class="input-light" name="name" value="{{ product.name }}" required maxlength="100">
+          </label>
+          <label class="form-label">Категория
+            <input class="input-light" name="category" value="{{ product.category or '' }}" maxlength="50">
+          </label>
+          <label class="form-label">Годен до
+            <input class="input-light" type="date" name="expires_on" value="{{ product.expires_on or '' }}">
+          </label>
+          <button class="btn btn-dark btn-sm" type="submit">Сохранить карточку</button>
+        </form>
       </div>
       {% endif %}
-      <button type="submit" class="btn btn-coral btn-sm btn-block">Отправить запрос соседу</button>
-    </form>
-    {% endif %}
-  </article>
-  {% endfor %}
-{% else %}
-  <div class="empty-state">
-    {% if scope == 'block' %}
+
+      {% if product.owner_id != user.id and scope != 'admin' %}
+      <form
+        id="req-form-{{ product.id }}"
+        hx-post="/app/partials/deals/create"
+        hx-target="#app-content"
+        hx-swap="innerHTML"
+        class="fridge-product-panel"
+        hidden
+      >
+        <input type="hidden" name="product_id" value="{{ product.id }}" />
+        <div class="form-row">
+          <select
+            name="deal_type"
+            class="select-light"
+            onchange="document.getElementById('swap-fields-{{ product.id }}').style.display=this.value==='swap'?'flex':'none'"
+          >
+            <option value="loan">Одолжить</option>
+            <option value="gift">Попросить</option>
+            {% if mine_products %}
+            <option value="swap">Обменять</option>
+            {% endif %}
+          </select>
+          <input
+            class="input-light"
+            name="quantity"
+            type="number"
+            step="{% if product.unit == 'pcs' %}1{% else %}any{% endif %}"
+            min="{% if product.unit == 'pcs' %}1{% else %}0.1{% endif %}"
+            max="{{ product.available_quantity | qty }}"
+            value="{% if product.unit == 'pcs' %}1{% else %}{{ product.available_quantity | qty }}{% endif %}"
+            required
+            style="max-width:110px;"
+          />
+        </div>
+        {% if mine_products %}
+        <div id="swap-fields-{{ product.id }}" class="form-row" style="display:none;">
+          <select name="offered_product_id" class="select-light">
+            <option value="">Мой продукт взамен...</option>
+            {% for mp in mine_products %}
+            <option value="{{ mp.id }}">{{ mp.name }} ({{ mp.available_quantity | qty }} {{ unit_labels[mp.unit] }})</option>
+            {% endfor %}
+          </select>
+          <input
+            class="input-light"
+            name="offered_quantity"
+            type="number"
+            step="any"
+            min="0.1"
+            placeholder="Кол-во"
+            style="max-width:96px;"
+          />
+        </div>
+        {% endif %}
+        <button type="submit" class="btn btn-coral btn-sm btn-block">Отправить запрос соседу</button>
+      </form>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </section>
+  {% else %}
+  <p class="empty-state">
+    {% if category %}
+      В этой категории пока нет продуктов.
+    {% elif scope == 'block' %}
       У соседей по блоку пока нет публичных продуктов.
     {% else %}
-      В холодильнике пока пусто. Нажмите «+ Добавить» или отправьте список покупок боту.
+      Добавьте продукт вручную или отправьте список покупок боту.
     {% endif %}
-  </div>
-{% endif %}
+  </p>
+  {% endif %}
+</section>

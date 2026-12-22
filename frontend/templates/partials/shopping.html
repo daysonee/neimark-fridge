@@ -7,131 +7,131 @@
 <div class="alert-box alert-err">{{ error }}</div>
 {% endif %}
 
-<div class="section-header">
-  <div class="neimark-heading">
-    <span style="color:var(--brand-coral);font-family:monospace;font-size:18px;">&gt;&gt;</span>
-    <span class="neimark-heading-text">Покупки</span>
-  </div>
-</div>
+<section class="mini-flow" aria-labelledby="shopping-title">
+  <header class="mini-flow-header">
+    <h1 class="mini-flow-title" id="shopping-title">Покупки</h1>
+  </header>
 
-<!-- Продуктовые наборы -->
-<section class="card-dark">
-  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-    <div style="font-size:13px;font-weight:700;color:var(--brand-periwinkle);">→ Мои наборы ({{ presets | length }})</div>
-    <button
-      type="button"
-      class="btn btn-surface btn-sm"
-      onclick="const f=document.getElementById('new-preset-form');f.style.display=f.style.display==='none'?'flex':'none'"
-    >+ Новый набор</button>
-  </div>
-  {% if presets %}
-  <div class="chip-row">
-    {% for preset in presets %}
-    <form
-      hx-post="/app/partials/presets/{{ preset.id }}/apply"
-      hx-target="#app-content"
-      hx-swap="innerHTML"
-    >
-      <button type="submit" class="chip chip-periwinkle">+ {{ preset.name }} ({{ preset.items | length }})</button>
-    </form>
-    {% endfor %}
-  </div>
-  {% else %}
-  <p style="font-size:12px;color:var(--text-muted-dark);">
-    Наборов пока нет — создайте часто покупаемую корзину кнопкой выше.
-  </p>
-  {% endif %}
-  <form
-    id="new-preset-form"
-    hx-post="/app/partials/presets/create"
-    hx-target="#app-content"
-    hx-swap="innerHTML"
-    style="display:none;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid var(--border-subtle);"
-  >
-    <input class="input-dark" name="preset_name" placeholder="Название набора (напр. Базовая корзина)" required />
-    <input class="input-dark" name="item_name" placeholder="Продукт (напр. Молоко 3.2%)" required />
-    <div class="form-row">
-      <input class="input-dark" name="item_quantity" type="number" step="any" value="1000" required />
-      <select name="item_unit" class="select-dark" style="max-width:100px;">
-        <option value="ml">мл</option>
-        <option value="g">г</option>
-        <option value="pcs">шт</option>
-      </select>
-      <button type="submit" class="btn btn-periwinkle btn-sm">Сохранить</button>
-    </div>
-  </form>
-</section>
-
-<!-- Добавить в список покупок -->
-<section class="card-white">
-  <div style="font-size:15px;font-weight:700;color:var(--brand-coral);">→ Добавить в список</div>
-  <form
-    hx-post="/app/partials/shopping/add"
-    hx-target="#app-content"
-    hx-swap="innerHTML"
-    style="display:flex;flex-direction:column;gap:8px;"
-  >
-    <input class="input-light" name="name" placeholder="Название продукта" required />
-    <div class="form-row">
-      <input class="input-light" name="quantity" type="number" step="any" value="1" required />
-      <select name="unit" class="select-light" style="max-width:100px;">
-        <option value="pcs">шт</option>
-        <option value="ml">мл</option>
-        <option value="g">г</option>
-      </select>
-      <button type="submit" class="btn btn-coral">Добавить</button>
-    </div>
-  </form>
-</section>
-
-<!-- Список покупок -->
-{% if items %}
-<section class="card-white">
-  <div style="display:flex;align-items:center;justify-content:space-between;">
-    <div style="font-weight:700;font-size:15px;">Список ({{ items | length }})</div>
-    {% if purchased_count > 0 %}
-    <form
-      hx-post="/app/partials/shopping/transfer-purchased"
-      hx-target="#app-content"
-      hx-swap="innerHTML"
-    >
-      <button type="submit" class="btn btn-coral btn-sm">В холодильник ({{ purchased_count }})</button>
-    </form>
-    {% endif %}
-  </div>
-  <div class="divider-light"></div>
-
-  {% for item in items %}
-  <div class="ingredient-row">
-    <form
-      hx-post="/app/partials/shopping/{{ item.id }}/toggle"
-      hx-target="#app-content"
-      hx-swap="innerHTML"
-      style="flex:1;"
-    >
-      <input type="hidden" name="purchased" value="{{ 'false' if item.purchased else 'true' }}" />
+  <section class="card-dark" aria-labelledby="presets-title">
+    <div class="mini-flow-bar">
+      <h2 class="mini-flow-heading" id="presets-title">Мои наборы</h2>
       <button
-        type="submit"
-        style="background:none;border:none;text-align:left;cursor:pointer;font-family:inherit;font-size:14px;width:100%;color:var(--text-on-white);"
-      >
-        <span style="margin-right:6px;">{% if item.purchased %}☑{% else %}☐{% endif %}</span>
-        <span {% if item.purchased %}style="text-decoration:line-through;color:var(--text-muted-white);"{% endif %}>
-          <b>{{ item.name }}</b> · {{ item.quantity | qty }} {{ unit_labels[item.unit] }}
-        </span>
-      </button>
-    </form>
-    <span class="badge badge-private">{{ source_labels.get(item.source, item.source) }}</span>
-    <button
-      type="button"
-      class="btn btn-sm"
-      style="background:#fee2e2;color:#b91c1c;padding:4px 8px;"
-      hx-delete="/app/partials/shopping/{{ item.id }}"
+        type="button"
+        class="btn btn-surface btn-sm"
+        aria-expanded="false"
+        aria-controls="new-preset-form"
+        onclick="togglePanel(this)"
+      >Новый набор</button>
+    </div>
+    {% if presets %}
+    <div class="chip-row" role="group" aria-label="Добавить набор в покупки">
+      {% for preset in presets %}
+      <form hx-post="/app/partials/presets/{{ preset.id }}/apply" hx-target="#app-content" hx-swap="innerHTML">
+        <button type="submit" class="chip">{{ preset.name }} · {{ preset.items | length }}</button>
+      </form>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <form
+      id="new-preset-form"
+      hx-post="/app/partials/presets/create"
       hx-target="#app-content"
       hx-swap="innerHTML"
-    >✕</button>
-  </div>
-  {% endfor %}
+      class="mini-flow-form"
+      hidden
+    >
+      <label class="mini-flow-field">
+        <span class="mini-flow-label">Название набора</span>
+        <input class="input-dark" name="preset_name" placeholder="Завтрак" required />
+      </label>
+      <label class="mini-flow-field">
+        <span class="mini-flow-label">Продукт</span>
+        <input class="input-dark" name="item_name" placeholder="Молоко 2,5%" required />
+      </label>
+      <div class="mini-flow-fields">
+        <label class="mini-flow-field">
+          <span class="mini-flow-label">Количество</span>
+          <input class="input-dark" name="item_quantity" type="number" step="any" value="1000" required />
+        </label>
+        <label class="mini-flow-field">
+          <span class="mini-flow-label">Единица</span>
+          <select name="item_unit" class="select-dark">
+            <option value="ml">мл</option>
+            <option value="g">г</option>
+            <option value="pcs">шт</option>
+          </select>
+        </label>
+      </div>
+      <button type="submit" class="btn btn-surface">Сохранить набор</button>
+    </form>
+  </section>
+
+  <section class="card-white" aria-labelledby="shopping-add-title">
+    <h2 class="mini-flow-heading" id="shopping-add-title">Добавить в список</h2>
+    <form
+      hx-post="/app/partials/shopping/add"
+      hx-target="#app-content"
+      hx-swap="innerHTML"
+      class="mini-flow-form"
+    >
+      <label class="mini-flow-field">
+        <span class="mini-flow-label">Продукт</span>
+        <input class="input-light" name="name" placeholder="Например, помидоры" required />
+      </label>
+      <div class="mini-flow-fields">
+        <label class="mini-flow-field">
+          <span class="mini-flow-label">Количество</span>
+          <input class="input-light" name="quantity" type="number" step="any" value="1" required />
+        </label>
+        <label class="mini-flow-field">
+          <span class="mini-flow-label">Единица</span>
+          <select name="unit" class="select-light">
+            <option value="pcs">шт</option>
+            <option value="ml">мл</option>
+            <option value="g">г</option>
+          </select>
+        </label>
+      </div>
+      <button type="submit" class="btn btn-coral">Добавить</button>
+    </form>
+  </section>
+
+  {% if items %}
+  <section class="card-white" aria-labelledby="shopping-list-title">
+    <div class="mini-flow-bar">
+      <h2 class="mini-flow-heading" id="shopping-list-title">Список покупок</h2>
+      {% if purchased_count > 0 %}
+      <form hx-post="/app/partials/shopping/transfer-purchased" hx-target="#app-content" hx-swap="innerHTML">
+        <button type="submit" class="btn btn-soft-light btn-sm">В холодильник · {{ purchased_count }}</button>
+      </form>
+      {% endif %}
+    </div>
+    <ul class="mini-flow-list">
+      {% for item in items %}
+      <li class="mini-flow-bar shopping-row">
+        <form hx-post="/app/partials/shopping/{{ item.id }}/toggle" hx-target="#app-content" hx-swap="innerHTML">
+          <input type="hidden" name="purchased" value="{{ 'false' if item.purchased else 'true' }}" />
+          <button type="submit" class="shopping-toggle" aria-pressed="{{ 'true' if item.purchased else 'false' }}">
+            <span class="shopping-check" aria-hidden="true"></span>
+            <span>
+              <span class="shopping-title">{{ item.name }}</span>
+              <span class="mini-flow-label">{{ item.quantity | qty }} {{ unit_labels[item.unit] }} · {{ source_labels.get(item.source, item.source) }}</span>
+            </span>
+          </button>
+        </form>
+        <button
+          type="button"
+          class="btn btn-sm shopping-remove"
+          aria-label="Удалить из покупок: {{ item.name }}"
+          hx-delete="/app/partials/shopping/{{ item.id }}"
+          hx-target="#app-content"
+          hx-swap="innerHTML"
+        >Удалить</button>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% else %}
+  <p class="empty-state">Список покупок пуст.</p>
+  {% endif %}
 </section>
-{% else %}
-<div class="empty-state">Список покупок пуст.</div>
-{% endif %}

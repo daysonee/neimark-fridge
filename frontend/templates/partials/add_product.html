@@ -7,212 +7,221 @@
 <div class="alert-box alert-err">{{ error }}</div>
 {% endif %}
 
-<div class="section-header">
-  <div class="neimark-heading">
-    <span style="color:var(--brand-coral);font-family:monospace;font-size:18px;">&gt;&gt;</span>
-    <span class="neimark-heading-text">Добавить продукт</span>
-  </div>
-  <button
-    type="button"
-    class="btn btn-surface btn-sm"
-    hx-get="/app/partials/fridge"
-    hx-target="#app-content"
-    hx-swap="innerHTML"
-  >← Назад</button>
-</div>
-
-<!-- 1. Текст через ИИ -->
-<section class="card-dark-ai">
-  <span class="ai-corner-square"></span>
-  <div style="font-size:14px;font-weight:700;color:var(--brand-coral);">✦ Быстрый ввод текстом (GigaChat)</div>
-  <form
-    hx-post="/app/partials/add-product/ai-text"
-    hx-target="#app-content"
-    hx-swap="innerHTML"
-    style="display:flex;flex-direction:column;gap:8px;"
-  >
-    <textarea
-      name="text"
-      rows="2"
-      class="textarea-dark"
-      placeholder="Например: купил 1 л молока, 6 яиц и 300 г сыра"
-      required
-    >{{ ai_text or '' }}</textarea>
-    <button type="submit" class="btn btn-coral btn-block">Распознать через ИИ</button>
-  </form>
-</section>
-
-<!-- 2. Фото чека / упаковки (ИИ) -->
-<section class="card-dark">
-  <div style="font-size:14px;font-weight:700;color:var(--brand-periwinkle);">→ Фото чека или продуктов (ИИ)</div>
-  <form
-    hx-post="/app/partials/add-product/ai-image"
-    hx-encoding="multipart/form-data"
-    hx-target="#app-content"
-    hx-swap="innerHTML"
-    style="display:flex;flex-direction:column;gap:8px;"
-  >
-    <div class="form-row">
-      <select name="mode" class="select-dark" style="width:115px;flex-shrink:0;">
-        <option value="receipt">Чек</option>
-        <option value="photo">Фото</option>
-      </select>
-      <input type="file" name="file" accept="image/*" required class="input-dark" />
-    </div>
-    <button type="submit" class="btn btn-periwinkle btn-block">Распознать изображение</button>
-  </form>
-</section>
-
-{% if drafts %}
-<section class="card-white">
-  <div style="font-size:15px;font-weight:700;color:var(--brand-coral);">Проверьте черновики ИИ ({{ drafts | length }})</div>
-  <form
-    hx-post="/app/partials/add-product/confirm-drafts"
-    hx-target="#app-content"
-    hx-swap="innerHTML"
-    style="display:flex;flex-direction:column;gap:10px;"
-  >
-    {% for draft in drafts %}
-    <div style="padding:10px;border-radius:12px;background:#f7f8fb;display:flex;flex-direction:column;gap:6px;">
-      <input class="input-light" name="name" value="{{ draft.name }}" required />
-      <div class="form-row">
-        <input
-          class="input-light"
-          name="quantity"
-          type="number"
-          step="any"
-          value="{{ (draft.quantity | qty) if draft.quantity else 1 }}"
-          required
-        />
-        <select name="unit" class="select-light" style="max-width:96px;">
-          <option value="pcs" {% if draft.unit == 'pcs' or not draft.unit %}selected{% endif %}>шт</option>
-          <option value="g" {% if draft.unit == 'g' %}selected{% endif %}>г</option>
-          <option value="ml" {% if draft.unit == 'ml' %}selected{% endif %}>мл</option>
-        </select>
-      </div>
-      <input class="input-light" name="category" value="{{ draft.category or '' }}" placeholder="Категория" maxlength="50" />
-      <label style="font-size:13px;color:#434957;min-width:0">Годен до (необязательно)
-        <input type="date" name="expires_on" class="input-light" min="{{ today }}" value="{{ draft.expires_on or '' }}" style="width:100%;min-width:0;box-sizing:border-box" />
-      </label>
-    </div>
-    {% endfor %}
-    <button type="submit" class="btn btn-coral btn-block">Подтвердить и сохранить в холодильник</button>
-  </form>
-</section>
-{% endif %}
-
-<!-- 3. Штрихкод (Open Food Facts) -->
-<section class="card-dark">
-  <div style="font-size:14px;font-weight:700;">→ Поиск по штрихкоду (Open Food Facts)</div>
-  <form
-    hx-post="/app/partials/add-product/barcode"
-    hx-target="#app-content"
-    hx-swap="innerHTML"
-    class="form-row"
-  >
-    <input
-      class="input-dark"
-      name="code"
-      placeholder="EAN-13 (например, 4607025392408)"
-      pattern="([0-9]{8}|[0-9]{12,14})"
-      required
-    />
-    <button type="submit" class="btn btn-surface">Найти</button>
-  </form>
-</section>
-
-<!-- 4. Повторно из истории -->
-{% if recent_history %}
-<section class="card-dark">
-  <div style="font-size:14px;font-weight:700;color:var(--brand-coral);">→ Повторно из истории (без старого срока)</div>
-  <div class="chip-row">
-    {% for ev in recent_history %}
+<section class="mini-flow" aria-labelledby="add-product-title">
+  <header class="mini-flow-header">
     <button
       type="button"
-      class="chip"
-      hx-get="/app/partials/add-product?prefill_name={{ ev.product_name | urlencode }}&prefill_qty={{ ev.quantity_delta | qty }}&prefill_unit={{ ev.unit }}"
+      class="mini-flow-back"
+      hx-get="/app/partials/fridge"
       hx-target="#app-content"
       hx-swap="innerHTML"
-    >+ {{ ev.product_name }} ({{ ev.quantity_delta | qty }} {{ unit_labels[ev.unit] }})</button>
-    {% endfor %}
-  </div>
-</section>
-{% endif %}
+    >← Холодильник</button>
+    <h1 class="mini-flow-title" id="add-product-title">Добавить продукт</h1>
+    <a class="mini-flow-shortcut" href="#manual-product">Заполнить вручную</a>
+  </header>
 
-<!-- 5. Из продуктового набора -->
-{% if presets %}
-<section class="card-dark">
-  <div style="font-size:14px;font-weight:700;color:var(--brand-periwinkle);">→ Добавить продуктовый набор разом</div>
-  <div class="chip-row">
-    {% for preset in presets %}
+  <!-- 1. Текст через ИИ -->
+  <section class="card-dark" aria-labelledby="add-text-title">
+    <h2 class="mini-flow-heading" id="add-text-title">Распознать текст</h2>
     <form
-      hx-post="/app/partials/add-product/preset/{{ preset.id }}"
+      hx-post="/app/partials/add-product/ai-text"
       hx-target="#app-content"
       hx-swap="innerHTML"
+      class="mini-flow-form"
     >
-      <button type="submit" class="chip chip-periwinkle">+ {{ preset.name }} ({{ preset.items | length }})</button>
-    </form>
-    {% endfor %}
-  </div>
-</section>
-{% endif %}
-
-<!-- 4. Ручное добавление -->
-<section class="card-white">
-  <div style="font-size:15px;font-weight:700;">→ Ручная карточка продукта</div>
-  <form
-    hx-post="/app/partials/add-product/manual"
-    hx-target="#app-content"
-    hx-swap="innerHTML"
-    style="display:flex;flex-direction:column;gap:8px;"
-  >
-    <div>
-      <label class="form-label">Название</label>
-      <input class="input-light" name="name" value="{{ prefill.name if prefill else '' }}" placeholder="Молоко 3.2%" required />
-    </div>
-    <div class="form-row">
-      <div style="flex:1;">
-        <label class="form-label">Количество</label>
-        <input
-          class="input-light"
-          name="quantity"
-          type="number"
-          step="any"
-          value="{{ (prefill.quantity | qty) if prefill and prefill.quantity else '' }}"
-          placeholder="1000"
+      <label class="mini-flow-field">
+        <span class="mini-flow-label">Названия и количество для GigaChat</span>
+        <textarea
+          name="text"
+          rows="2"
+          class="textarea-dark"
+          placeholder="1 л молока, 6 яиц и 300 г сыра"
           required
-        />
+        >{{ ai_text or '' }}</textarea>
+      </label>
+      <button type="submit" class="btn btn-coral btn-block">Распознать</button>
+    </form>
+  </section>
+
+  <!-- 2. Фото чека / упаковки (ИИ) -->
+  <section class="card-dark">
+    <h2 class="mini-flow-heading">Фото чека или продуктов</h2>
+    <form
+      hx-post="/app/partials/add-product/ai-image"
+      hx-encoding="multipart/form-data"
+      hx-target="#app-content"
+      hx-swap="innerHTML"
+      class="mini-flow-form"
+    >
+      <label class="mini-flow-field">
+        <span class="mini-flow-label">Что распознать</span>
+        <select name="mode" class="select-dark">
+          <option value="receipt">Чек</option>
+          <option value="photo">Продукты</option>
+        </select>
+      </label>
+      <input type="file" name="file" accept="image/*" required class="input-dark" aria-label="Изображение чека или продуктов" />
+      <button type="submit" class="btn btn-surface btn-block">Распознать фото</button>
+    </form>
+  </section>
+
+  {% if drafts %}
+  <section class="card-white">
+    <h2 class="mini-flow-heading">Проверить продукты ({{ drafts | length }})</h2>
+    <form
+      hx-post="/app/partials/add-product/confirm-drafts"
+      hx-target="#app-content"
+      hx-swap="innerHTML"
+      class="mini-flow-form"
+    >
+      {% for draft in drafts %}
+      <div class="mini-flow-form product-draft">
+        <input class="input-light" name="name" value="{{ draft.name }}" aria-label="Название" required />
+        <div class="mini-flow-fields">
+          <input
+            class="input-light"
+            name="quantity"
+            aria-label="Количество"
+            type="number"
+            step="any"
+            value="{{ (draft.quantity | qty) if draft.quantity else 1 }}"
+            required
+          />
+          <select name="unit" class="select-light" aria-label="Единица измерения">
+            <option value="pcs" {% if draft.unit == 'pcs' or not draft.unit %}selected{% endif %}>шт</option>
+            <option value="g" {% if draft.unit == 'g' %}selected{% endif %}>г</option>
+            <option value="ml" {% if draft.unit == 'ml' %}selected{% endif %}>мл</option>
+          </select>
+        </div>
+        <input class="input-light" name="category" value="{{ draft.category or '' }}" placeholder="Категория" aria-label="Категория" maxlength="50" />
+        <label class="mini-flow-field">
+          <span class="mini-flow-label">Годен до (необязательно)</span>
+          <input type="date" name="expires_on" class="input-light" min="{{ today }}" value="{{ draft.expires_on or '' }}" />
+        </label>
       </div>
-      <div style="width:100px;">
-        <label class="form-label">Ед.</label>
-        <select name="unit" class="select-light">
-          <option value="pcs" {% if prefill and prefill.unit == 'pcs' %}selected{% endif %}>шт</option>
-          <option value="ml" {% if prefill and prefill.unit == 'ml' %}selected{% endif %}>мл</option>
-          <option value="g" {% if prefill and prefill.unit == 'g' %}selected{% endif %}>г</option>
+      {% endfor %}
+      <button type="submit" class="btn btn-coral btn-block">Сохранить в холодильник</button>
+    </form>
+  </section>
+  {% endif %}
+
+  <!-- 3. Штрихкод (Open Food Facts) -->
+  <section class="card-dark">
+    <h2 class="mini-flow-heading">Штрихкод</h2>
+    <p class="mini-flow-label">Поиск в Open Food Facts</p>
+    <form
+      hx-post="/app/partials/add-product/barcode"
+      hx-target="#app-content"
+      hx-swap="innerHTML"
+      class="form-row"
+    >
+      <input
+        class="input-dark"
+        name="code"
+        aria-label="Штрихкод"
+        inputmode="numeric"
+        placeholder="4607025392408"
+        pattern="([0-9]{8}|[0-9]{12,14})"
+        required
+      />
+      <button type="submit" class="btn btn-surface">Найти</button>
+    </form>
+  </section>
+
+  <!-- 4. Повторно из истории -->
+  {% if recent_history %}
+  <section class="card-dark">
+    <h2 class="mini-flow-heading">Повторить из истории</h2>
+    <p class="mini-flow-label">Укажите новый срок годности при добавлении</p>
+    <div class="chip-row">
+      {% for ev in recent_history %}
+      <button
+        type="button"
+        class="chip"
+        hx-get="/app/partials/add-product?prefill_name={{ ev.product_name | urlencode }}&prefill_qty={{ ev.quantity_delta | qty }}&prefill_unit={{ ev.unit }}"
+        hx-target="#app-content"
+        hx-swap="innerHTML"
+      >+ {{ ev.product_name }} ({{ ev.quantity_delta | qty }} {{ unit_labels[ev.unit] }})</button>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- 5. Из продуктового набора -->
+  {% if presets %}
+  <section class="card-dark">
+    <h2 class="mini-flow-heading">Продуктовые наборы</h2>
+    <div class="chip-row">
+      {% for preset in presets %}
+      <form
+        hx-post="/app/partials/add-product/preset/{{ preset.id }}"
+        hx-target="#app-content"
+        hx-swap="innerHTML"
+      >
+        <button type="submit" class="chip">+ {{ preset.name }} ({{ preset.items | length }})</button>
+      </form>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="card-white" id="manual-product" aria-labelledby="manual-product-title">
+    <h2 class="mini-flow-heading" id="manual-product-title">Ручная карточка продукта</h2>
+    <form
+      hx-post="/app/partials/add-product/manual"
+      hx-target="#app-content"
+      hx-swap="innerHTML"
+      class="mini-flow-form"
+    >
+      <div class="mini-flow-field">
+        <label class="mini-flow-label" for="manual-name">Название</label>
+        <input class="input-light" id="manual-name" name="name" value="{{ prefill.name if prefill else '' }}" placeholder="Молоко 3.2%" required />
+      </div>
+      <div class="mini-flow-fields">
+        <div class="mini-flow-field">
+          <label class="mini-flow-label" for="manual-quantity">Количество</label>
+          <input
+            class="input-light"
+            id="manual-quantity" name="quantity"
+            aria-label="Количество"
+            type="number"
+            step="any"
+            value="{{ (prefill.quantity | qty) if prefill and prefill.quantity else '' }}"
+            placeholder="1000"
+            required
+          />
+        </div>
+        <div class="mini-flow-field">
+          <label class="mini-flow-label" for="manual-unit">Единица</label>
+          <select id="manual-unit" name="unit" class="select-light">
+            <option value="pcs" {% if prefill and prefill.unit == 'pcs' %}selected{% endif %}>шт</option>
+            <option value="ml" {% if prefill and prefill.unit == 'ml' %}selected{% endif %}>мл</option>
+            <option value="g" {% if prefill and prefill.unit == 'g' %}selected{% endif %}>г</option>
+          </select>
+        </div>
+      </div>
+      <div class="mini-flow-fields">
+        <div class="mini-flow-field">
+          <label class="mini-flow-label" for="manual-category">Категория</label>
+          <input class="input-light" id="manual-category" name="category" value="{{ prefill.category if prefill and prefill.category else '' }}" placeholder="Молочное" />
+        </div>
+        <div class="mini-flow-field">
+          <label class="mini-flow-label" for="manual-expires_on">Срок годности</label>
+          <input class="input-light" id="manual-expires_on" name="expires_on" type="date" min="{{ today.isoformat() }}" value="{{ prefill.expires_on if prefill and prefill.expires_on else '' }}" />
+        </div>
+      </div>
+      <div class="mini-flow-field">
+        <label class="mini-flow-label" for="manual-visibility">Видимость</label>
+        <select id="manual-visibility" name="visibility" class="select-light">
+          <option value="">По умолчанию из настроек</option>
+          <option value="private" {% if prefill and prefill.visibility == 'private' %}selected{% endif %}>Приватный</option>
+          <option value="public" {% if prefill and prefill.visibility == 'public' %}selected{% endif %}>Публичный для блока</option>
         </select>
       </div>
-    </div>
-    <div class="form-row">
-      <div style="flex:1;">
-        <label class="form-label">Категория</label>
-        <input class="input-light" name="category" value="{{ prefill.category if prefill and prefill.category else '' }}" placeholder="Молочное" />
-      </div>
-      <div style="flex:1;">
-        <label class="form-label">Срок годности</label>
-        <input class="input-light" name="expires_on" type="date" min="{{ today.isoformat() }}" />
-      </div>
-    </div>
-    <div>
-      <label class="form-label">Видимость</label>
-      <select name="visibility" class="select-light">
-        <option value="">По умолчанию из настроек</option>
-        <option value="private" {% if prefill and prefill.visibility == 'private' %}selected{% endif %}>Приватный</option>
-        <option value="public" {% if prefill and prefill.visibility == 'public' %}selected{% endif %}>Публичный для блока</option>
-      </select>
-    </div>
-    {% if prefill and prefill.barcode %}
-      <input type="hidden" name="barcode" value="{{ prefill.barcode }}" />
-    {% endif %}
-    <button type="submit" class="btn btn-coral btn-block">Сохранить продукт</button>
-  </form>
+      {% if prefill and prefill.barcode %}
+        <input type="hidden" name="barcode" value="{{ prefill.barcode }}" />
+      {% endif %}
+      <button type="submit" class="btn btn-coral btn-block">Сохранить продукт</button>
+    </form>
+  </section>
 </section>

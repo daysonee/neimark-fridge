@@ -1,87 +1,90 @@
 <script>setActiveTab("profile");</script>
 
-<div class="section-header">
-  <div class="neimark-heading">
-    <span style="color:var(--brand-coral);font-family:monospace;font-size:18px;">&gt;&gt;</span>
-    <span class="neimark-heading-text">История операций</span>
-  </div>
-  <button
-    type="button"
-    class="btn btn-surface btn-sm"
-    hx-get="/app/partials/fridge"
-    hx-target="#app-content"
-    hx-swap="innerHTML"
-  >← Назад</button>
-</div>
+<section class="mini-flow" aria-labelledby="history-title">
+  <header class="mini-flow-header">
+    <button
+      type="button"
+      class="mini-flow-back"
+      hx-get="/app/partials/fridge"
+      hx-target="#app-content"
+      hx-swap="innerHTML"
+    >← Холодильник</button>
+    <h1 class="mini-flow-title" id="history-title">История операций</h1>
+  </header>
 
-<form
-  id="history-filters"
-  hx-get="/app/partials/history"
-  hx-target="#app-content"
-  hx-swap="innerHTML"
-  style="display:flex;flex-direction:column;gap:8px;"
->
-  <input type="hidden" name="event_type" value="{{ event_type or '' }}" />
-  <div class="form-row">
-    <label style="flex:1;min-width:0;">С даты
-      <input class="input-dark" type="date" name="date_from" value="{{ date_from or '' }}" />
-    </label>
-    <label style="flex:1;min-width:0;">По дату
-      <input class="input-dark" type="date" name="date_to" value="{{ date_to or '' }}" />
-    </label>
-  </div>
-  <div class="form-row">
-    <input
-      class="input-dark"
-      name="search"
-      value="{{ search or '' }}"
-      placeholder="Поиск по названию продукта..."
-    />
-    <button type="submit" class="btn btn-coral btn-sm">Найти</button>
-  </div>
-</form>
-
-<div class="chip-row" hx-include="#history-filters input:not([name='event_type'])">
-  <button
-    type="button"
-    class="chip {% if not event_type %}active{% endif %}"
+  <form
+    id="history-filters"
+    class="card-dark"
     hx-get="/app/partials/history"
     hx-target="#app-content"
     hx-swap="innerHTML"
-  >Все</button>
-  {% for code, label in event_labels.items() %}
-  <button
-    type="button"
-    class="chip {% if event_type == code %}active{% endif %}"
-    hx-get="/app/partials/history?event_type={{ code }}"
-    hx-target="#app-content"
-    hx-swap="innerHTML"
-  >{{ label }}</button>
-  {% endfor %}
-</div>
+  >
+    <input type="hidden" name="event_type" value="{{ event_type or '' }}" />
+    <div class="mini-flow-fields">
+      <label class="mini-flow-field">
+        <span class="mini-flow-label">С даты</span>
+        <input class="input-dark" type="date" name="date_from" value="{{ date_from or '' }}" />
+      </label>
+      <label class="mini-flow-field">
+        <span class="mini-flow-label">По дату</span>
+        <input class="input-dark" type="date" name="date_to" value="{{ date_to or '' }}" />
+      </label>
+    </div>
+    <div class="form-row">
+      <input
+        class="input-dark"
+        name="search"
+        value="{{ search or '' }}"
+        aria-label="Название продукта"
+        placeholder="Название продукта"
+      />
+      <button type="submit" class="btn btn-coral btn-sm">Найти</button>
+    </div>
+  </form>
 
-{% if error %}
+  <div class="chip-row" role="group" aria-label="Тип операции" hx-include="#history-filters input:not([name='event_type'])">
+    <button
+      type="button"
+      class="chip{% if not event_type %} active{% endif %}"
+      aria-pressed="{{ 'false' if event_type else 'true' }}"
+      hx-get="/app/partials/history"
+      hx-target="#app-content"
+      hx-swap="innerHTML"
+    >Все</button>
+    {% for code, label in event_labels.items() %}
+    <button
+      type="button"
+      class="chip{% if event_type == code %} active{% endif %}"
+      aria-pressed="{{ 'true' if event_type == code else 'false' }}"
+      hx-get="/app/partials/history?event_type={{ code }}"
+      hx-target="#app-content"
+      hx-swap="innerHTML"
+    >{{ label }}</button>
+    {% endfor %}
+  </div>
+
+  {% if error %}
   <div class="alert-box alert-err">{{ error }}</div>
-{% elif events %}
-  {% for ev in events %}
-  <article class="card-white">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-      <div style="font-weight:700;font-size:15px;overflow-wrap:anywhere;">{{ ev.product_name }}</div>
-      <span class="badge {% if ev.event_type == 'added' or ev.event_type == 'transfer_in' %}badge-ok{% elif ev.event_type == 'discarded' %}badge-danger{% else %}badge-warn{% endif %}">
-        {{ event_labels.get(ev.event_type, ev.event_type) }}
-      </span>
-    </div>
-    <div style="font-size:13px;color:var(--text-muted-white);">
-      Изменение: <b>{{ '+' if ev.quantity_delta > 0 else '' }}{{ ev.quantity_delta | qty }} {{ unit_labels[ev.unit] }}</b>
-      · Остаток: {{ ev.quantity_after | qty }} {{ unit_labels[ev.unit] }}
-    </div>
-    <div style="font-size:11px;color:var(--text-muted-white);">
-      {{ ev.created_at.astimezone(moscow).strftime('%d.%m.%Y %H:%M') }}
-      {% if ev.actor_id != user.id and ev.event_type in ['consumed','discarded','correction','updated'] %} · Администратор{% endif %}
-      {% if ev.comment %} · {{ ev.comment }}{% endif %}
-    </div>
-  </article>
-  {% endfor %}
-{% else %}
-  <div class="empty-state">Записей в истории операций пока нет.</div>
-{% endif %}
+  {% elif events %}
+  <section class="history-list" aria-label="Операции с продуктами">
+    {% for ev in events %}
+    {% set local_time = ev.created_at.astimezone(moscow) %}
+    <article class="history-event">
+      <h2 class="mini-flow-heading">{{ ev.product_name }}</h2>
+      <p class="history-event-quantity{% if ev.quantity_delta > 0 %} is-positive{% elif ev.event_type == 'discarded' %} is-discarded{% endif %}">
+        {{ '+' if ev.quantity_delta > 0 else '' }}{{ ev.quantity_delta | qty }} {{ unit_labels[ev.unit] }}
+      </p>
+      <p class="history-event-meta">
+        {{ event_labels.get(ev.event_type, ev.event_type) }} ·
+        <time datetime="{{ local_time.isoformat() }}">{{ local_time.strftime('%d.%m.%Y %H:%M') }}</time>
+        {% if ev.actor_id != user.id and ev.event_type in ['consumed','discarded','correction','updated'] %} · Администратор{% endif %}
+      </p>
+      <p class="history-event-meta history-event-quantity">Остаток {{ ev.quantity_after | qty }} {{ unit_labels[ev.unit] }}</p>
+      {% if ev.comment %}<p class="history-event-note">{{ ev.comment }}</p>{% endif %}
+    </article>
+    {% endfor %}
+  </section>
+  {% else %}
+  <p class="empty-state">Записей в истории операций пока нет.</p>
+  {% endif %}
+</section>

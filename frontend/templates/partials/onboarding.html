@@ -4,114 +4,68 @@
 <div class="alert-box alert-err">{{ error }}</div>
 {% endif %}
 
-<section class="stepped-hero">
-  <svg class="stepped-hero-svg" viewBox="0 0 358 178" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <rect x="0" y="0" width="236" height="12" fill="#F08A5D"/>
-    <rect x="236" y="12" width="108" height="12" fill="#F08A5D"/>
-    <rect x="0" y="12" width="12" height="154" fill="#F08A5D"/>
-    <rect x="346" y="24" width="12" height="142" fill="#F08A5D"/>
-    <rect x="0" y="154" width="96" height="12" fill="#F08A5D"/>
-    <rect x="96" y="166" width="262" height="12" fill="#F08A5D"/>
-  </svg>
-  <div class="stepped-hero-inner">
-    <div class="hero-wordmark">НЕЙМАРК</div>
-    <div class="hero-subline">
-      <span style="color: var(--text-on-dark); font-family: monospace;">&gt;&gt;</span>
-      <span>Виртуальный холодильник</span>
-    </div>
-    <p class="hero-desc">
-      Учёт продуктов, обмен с соседями и ИИ-рецепты в ИТ-Кампусе
+<section class="mini-flow" aria-labelledby="onboarding-title">
+  <header class="mini-flow-header welcome-header">
+    <p class="fridge-context">
+      <span class="fridge-context-mark" aria-hidden="true">&gt;&gt;</span>
+      ИТ-кампус НЕЙМАРК
     </p>
-  </div>
-</section>
+    <h1 class="mini-flow-title" id="onboarding-title">Холодильник</h1>
+    <p class="mini-flow-copy">Храните список продуктов и обменивайтесь с соседями по блоку.</p>
+  </header>
 
-<section class="card-white">
-  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-    <div style="font-size:16px;font-weight:700;color:var(--brand-coral);">→ 1. Создать блок кампуса</div>
-    <span class="badge badge-dark">Корпус</span>
-  </div>
-  <p style="font-size:13px;color:var(--text-muted-white);">
-    Общий холодильник для этажа или блока с равными правами участников.
-  </p>
-  <form
-    hx-post="/app/partials/fridges/create"
-    hx-target="#app-content"
-    hx-swap="innerHTML"
-    style="display:flex;flex-direction:column;gap:8px;"
-  >
-    <div class="form-row">
-      <input
-        class="input-light"
-        name="name"
-        placeholder="Корпус 4 · Блок Б"
-        required
-        maxlength="100"
-      />
-      <input
-        class="input-light"
-        name="room"
-        placeholder="Комн. 412"
-        required
-        maxlength="20"
-        style="max-width:120px;"
-      />
-    </div>
-    <button type="submit" class="btn btn-coral btn-block">Создать холодильник</button>
-  </form>
-</section>
+  <section class="card-white" aria-labelledby="create-fridge-title">
+    <h2 class="mini-flow-heading" id="create-fridge-title">Создать блок кампуса</h2>
+    <p class="mini-flow-copy">Общий холодильник для соседей. После создания им можно отправить приглашение.</p>
+    <form
+      hx-post="/app/partials/fridges/create"
+      hx-target="#app-content"
+      hx-swap="innerHTML"
+      class="mini-flow-form"
+    >
+      <div class="mini-flow-fields block-fields">
+        <label class="mini-flow-field">
+          <span class="mini-flow-label">Название блока</span>
+          <input class="input-light" name="name" placeholder="Корпус 4 · Блок Б" required maxlength="100" />
+        </label>
+        <label class="mini-flow-field">
+          <span class="mini-flow-label">Комната</span>
+          <input class="input-light" name="room" placeholder="412" required maxlength="20" />
+        </label>
+      </div>
+      <button type="submit" class="btn {{ 'btn-soft-light' if invite_code else 'btn-coral' }} btn-block">Создать холодильник</button>
+    </form>
+  </section>
 
-<section class="card-white">
-  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-    <div style="font-size:16px;font-weight:700;color:var(--brand-coral);">→ 2. Войти по коду соседа</div>
-    <span class="badge badge-public">Инвайт</span>
-  </div>
-  <form
-    hx-post="/app/partials/fridges/join"
-    hx-target="#app-content"
-    hx-swap="innerHTML"
-    style="display:flex;flex-direction:column;gap:8px;"
-  >
-    <div class="form-row">
-      <input
-        class="input-light"
-        name="code"
-        value="{{ invite_code or '' }}"
-        placeholder="NEIMARK-K4-412"
-        required
-        maxlength="64"
-      />
-      <input
-        class="input-light"
-        name="room"
-        placeholder="Комн."
-        required
-        maxlength="20"
-        style="max-width:96px;"
-      />
-    </div>
-    <button type="submit" class="btn btn-periwinkle btn-block">Войти в блок</button>
-  </form>
-</section>
+  <section class="card-white" aria-labelledby="join-fridge-title">
+    <h2 class="mini-flow-heading" id="join-fridge-title">Вступить по приглашению</h2>
+    <form
+      hx-post="/app/partials/fridges/join"
+      hx-target="#app-content"
+      hx-swap="innerHTML"
+      class="mini-flow-form"
+    >
+      <div class="mini-flow-fields block-fields">
+        <label class="mini-flow-field">
+          <span class="mini-flow-label">Код приглашения</span>
+          <input class="input-light" name="code" value="{{ invite_code or '' }}" placeholder="NEIMARK-K4-412" required maxlength="64" />
+        </label>
+        <label class="mini-flow-field">
+          <span class="mini-flow-label">Комната</span>
+          <input class="input-light" name="room" placeholder="412" required maxlength="20" />
+        </label>
+      </div>
+      <button type="submit" class="btn {{ 'btn-coral' if invite_code else 'btn-soft-light' }} btn-block">Войти в блок</button>
+    </form>
+  </section>
 
-<section class="card-dark">
-  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-    <div style="font-size:15px;font-weight:700;">
-      <span style="color:var(--brand-periwinkle);">→</span> 3. Персональный режим
-    </div>
-    <span class="badge badge-muted">Приватно</span>
-  </div>
-  <p style="font-size:12px;color:var(--text-muted-dark);">
-    Все продукты видны только вам. Подключиться к блоку можно в любой момент без потери данных.
-  </p>
-  <button
-    type="button"
-    class="btn btn-surface btn-block"
-    onclick="navigateTab('fridge', '/app/partials/fridge')"
-  >
-    Продолжить в персональном режиме
-  </button>
+  <section class="card-dark" aria-labelledby="personal-fridge-title">
+    <h2 class="mini-flow-heading" id="personal-fridge-title">Персональный режим</h2>
+    <p class="mini-flow-copy">Ведите личный список продуктов. К блоку можно подключиться позже, сохранив записи.</p>
+    <button
+      type="button"
+      class="btn btn-surface btn-block"
+      onclick="navigateTab('fridge', '/app/partials/fridge')"
+    >Продолжить в персональном режиме</button>
+  </section>
 </section>
-
-<p style="text-align:center;font-size:11px;color:var(--brand-periwinkle);margin-top:4px;">
-  Авторизация по Telegram ID · ИТ-Кампус НЕЙМАРК
-</p>

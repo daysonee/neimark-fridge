@@ -7,230 +7,231 @@
 <div class="alert-box alert-err">{{ error }}</div>
 {% endif %}
 
-<div class="section-header">
-  <div class="section-title-group">
-    <div class="neimark-heading">
-      <span style="color:var(--brand-coral);font-family:monospace;font-size:18px;">&gt;&gt;</span>
-      <span class="neimark-heading-text">Обмен и долги</span>
-    </div>
-    <div class="neimark-subtitle">
-      {% if fridge %}{{ fridge.name }}{% else %}Требуется общий блок{% endif %}
-    </div>
+<section class="mini-flow" aria-labelledby="exchange-title">
+  <header class="mini-flow-header">
+    {% if fridge %}
+    <p class="fridge-context">
+      <span class="fridge-context-mark" aria-hidden="true">&gt;&gt;</span>
+      <span>{{ fridge.name }}</span>
+    </p>
+    {% endif %}
+    <h1 class="mini-flow-title" id="exchange-title">Обмен и долги</h1>
+  </header>
+
+  {% if not fridge %}
+  <section class="card-dark">
+    <h2 class="mini-flow-heading">Персональный режим</h2>
+    <p class="mini-flow-copy">
+      Обмен и одалживание доступны участникам общего холодильника блока. Создайте блок или вступите по коду соседа.
+    </p>
+    <button
+      type="button"
+      class="btn btn-coral btn-block"
+      hx-get="/app/partials/onboarding"
+      hx-target="#app-content"
+      hx-swap="innerHTML"
+    >Подключиться к блоку</button>
+  </section>
+  {% else %}
+  <div class="segmented segmented-flat" role="group" aria-label="Раздел обмена">
+    <button
+      type="button"
+      class="segmented-btn {% if tab == 'deals' %}active{% endif %}"
+      aria-pressed="{{ 'true' if tab == 'deals' else 'false' }}"
+      hx-get="/app/partials/exchange?tab=deals"
+      hx-target="#app-content"
+      hx-swap="innerHTML"
+    >Мои сделки <span class="fridge-scope-count">{{ deals | length }}</span></button>
+    <button
+      type="button"
+      class="segmented-btn {% if tab == 'debts' %}active{% endif %}"
+      aria-pressed="{{ 'true' if tab == 'debts' else 'false' }}"
+      hx-get="/app/partials/exchange?tab=debts"
+      hx-target="#app-content"
+      hx-swap="innerHTML"
+    >Долги <span class="fridge-scope-count">{{ debts | length }}</span></button>
   </div>
-</div>
 
-{% if not fridge %}
-<div class="card-dark-coral">
-  <div style="font-weight:700;color:var(--brand-coral);">Персональный режим</div>
-  <p style="font-size:13px;color:var(--text-muted-dark);">
-    Обмен и одалживание доступны участникам общего холодильника блока. Создайте блок или вступите по коду соседа.
-  </p>
-  <button
-    type="button"
-    class="btn btn-coral btn-block"
-    hx-get="/app/partials/onboarding"
-    hx-target="#app-content"
-    hx-swap="innerHTML"
-  >Подключиться к блоку</button>
-</div>
-{% else %}
-<div class="segmented">
-  <button
-    type="button"
-    class="segmented-btn {% if tab == 'deals' %}active{% endif %}"
-    hx-get="/app/partials/exchange?tab=deals"
-    hx-target="#app-content"
-    hx-swap="innerHTML"
-  >Мои сделки ({{ deals | length }})</button>
-  <button
-    type="button"
-    class="segmented-btn {% if tab == 'debts' %}active{% endif %}"
-    hx-get="/app/partials/exchange?tab=debts"
-    hx-target="#app-content"
-    hx-swap="innerHTML"
-  >Долги ({{ debts | length }})</button>
-</div>
-
-{% if tab == 'deals' %}
-  {% if deals %}
-    {% for deal in deals %}
-    <article class="card-white">
-      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
-        <div>
-          <div style="font-weight:700;font-size:15px;">
-            Сделка №{{ deal.id }} ·
-            {% if deal.deal_type == 'loan' %}Одалживание{% elif deal.deal_type == 'swap' %}Обмен{% else %}Передача{% endif %}
+  {% if tab == 'deals' %}
+    {% if deals %}
+      {% for deal in deals %}
+      <article class="card-white">
+        <div class="mini-flow-bar">
+          <div>
+            <h2 class="mini-flow-heading">
+              {% if deal.deal_type == 'loan' %}Заём{% elif deal.deal_type == 'swap' %}Обмен{% else %}Передача{% endif %} · №{{ deal.id }}
+            </h2>
+            <div class="mini-flow-label">
+              {% if deal.initiator_id == user.id %}Ваш запрос соседу{% else %}Входящий запрос от соседа{% endif %}
+            </div>
           </div>
-          <div style="font-size:12px;color:var(--text-muted-white);margin-top:2px;">
-            {% if deal.initiator_id == user.id %}Ваш запрос соседу{% else %}Входящий запрос от соседа{% endif %}
-          </div>
-        </div>
-        {% if deal.status == 'pending' %}
-          <span class="badge badge-warn">{{ deal_status_labels.get(deal.status, deal.status) }}</span>
-        {% elif deal.status == 'accepted' %}
-          <span class="badge badge-public">{{ deal_status_labels.get(deal.status, deal.status) }}</span>
-        {% elif deal.status == 'completed' %}
-          <span class="badge badge-ok">{{ deal_status_labels.get(deal.status, deal.status) }}</span>
-        {% elif deal.status == 'rejected' %}
-          <span class="badge badge-danger">{{ deal_status_labels.get(deal.status, deal.status) }}</span>
-        {% else %}
-          <span class="badge badge-private">{{ deal_status_labels.get(deal.status, deal.status) }}</span>
-        {% endif %}
-      </div>
-
-      {% for item in deal.items %}
-      <div style="font-size:13px;color:var(--text-muted-white);">
-        → <b>{{ item.product_name }}</b>: {{ item.quantity | qty }} {{ unit_labels[item.unit] }}
-      </div>
-      {% endfor %}
-
-      <div class="form-row">
-        {% if deal.status == 'pending' and deal.recipient_id == user.id %}
-          <button
-            type="button"
-            class="btn btn-coral btn-sm"
-            style="flex:1;"
-            hx-post="/app/partials/deals/{{ deal.id }}/accept"
-            hx-target="#app-content"
-            hx-swap="innerHTML"
-          >Принять</button>
-          <button
-            type="button"
-            class="btn btn-dark btn-sm"
-            style="flex:1;"
-            hx-post="/app/partials/deals/{{ deal.id }}/reject"
-            hx-target="#app-content"
-            hx-swap="innerHTML"
-          >Отклонить</button>
-        {% elif deal.status == 'accepted' %}
-          {% set i_confirmed = (deal.initiator_id == user.id and deal.initiator_confirmed) or (deal.recipient_id == user.id and deal.recipient_confirmed) %}
-          {% if not i_confirmed %}
-          <button
-            type="button"
-            class="btn btn-coral btn-sm"
-            style="flex:1;"
-            hx-post="/app/partials/deals/{{ deal.id }}/confirm"
-            hx-target="#app-content"
-            hx-swap="innerHTML"
-          >Подтвердить передачу</button>
+          {% if deal.status == 'pending' %}
+            <span class="badge badge-warn">{{ deal_status_labels.get(deal.status, deal.status) }}</span>
+          {% elif deal.status == 'accepted' %}
+            <span class="badge badge-public">{{ deal_status_labels.get(deal.status, deal.status) }}</span>
+          {% elif deal.status == 'completed' %}
+            <span class="badge badge-ok">{{ deal_status_labels.get(deal.status, deal.status) }}</span>
+          {% elif deal.status == 'rejected' %}
+            <span class="badge badge-danger">{{ deal_status_labels.get(deal.status, deal.status) }}</span>
           {% else %}
-          <span class="badge badge-ok">Вы подтвердили · ждём соседа</span>
+            <span class="badge badge-private">{{ deal_status_labels.get(deal.status, deal.status) }}</span>
           {% endif %}
-          <button
-            type="button"
-            class="btn btn-dark btn-sm"
-            hx-post="/app/partials/deals/{{ deal.id }}/cancel"
-            hx-target="#app-content"
-            hx-swap="innerHTML"
-          >Отмена</button>
-        {% elif deal.status == 'pending' and deal.initiator_id == user.id %}
-          <button
-            type="button"
-            class="btn btn-dark btn-sm btn-block"
-            hx-post="/app/partials/deals/{{ deal.id }}/cancel"
-            hx-target="#app-content"
-            hx-swap="innerHTML"
-          >Отменить запрос</button>
-        {% endif %}
-      </div>
-    </article>
-    {% endfor %}
-  {% else %}
-    <div class="empty-state">
-      Активных сделок пока нет. Выберите публичный продукт соседа во вкладке «Холодильник», чтобы отправить запрос.
-    </div>
-  {% endif %}
-{% else %}
-  {% if debts %}
-    {% for debt in debts %}
-    <article class="card-white">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-        <div style="font-weight:700;font-size:15px;">{{ debt.product_name }}</div>
-        {% if debt.status == 'active' %}
-          <span class="badge badge-warn">Активен</span>
-        {% elif debt.status == 'paid' %}
-          <span class="badge badge-ok">Погашен</span>
-        {% elif debt.status == 'forgiven' %}
-          <span class="badge badge-public">Прощён</span>
-        {% else %}
-          <span class="badge badge-private">Аннулирован</span>
-        {% endif %}
-      </div>
-      <div style="font-size:13px;color:var(--text-muted-white);">
-        {% if debt.debtor_id == user.id %}Вы должны{% else %}Вам должны{% endif %}:
-        <b>{{ debt.remaining_quantity | qty }}</b> из {{ debt.original_quantity | qty }} {{ unit_labels[debt.unit] }}
-      </div>
+        </div>
 
-      {% if debt.status == 'active' %}
-        {% if debt.debtor_id == user.id %}
-        <form
-          hx-post="/app/partials/debts/{{ debt.id }}/return-request"
-          hx-target="#app-content"
-          hx-swap="innerHTML"
-          class="form-row"
-        >
-          <input
-            class="input-light"
-            name="quantity"
-            type="number"
-            step="{% if debt.unit == 'pcs' %}1{% else %}any{% endif %}"
-            min="{% if debt.unit == 'pcs' %}1{% else %}0.1{% endif %}"
-            max="{{ debt.remaining_quantity | qty }}"
-            value="{{ debt.remaining_quantity | qty }}"
-            required
-            style="max-width:110px;"
-          />
-          <button type="submit" class="btn btn-coral btn-sm" style="flex:1;">Вернул продукты</button>
-        </form>
-        {% else %}
-        {% set pending_req = pending_returns.get(debt.id) %}
-        {% if pending_req %}
-        <div style="padding:8px 10px;border-radius:10px;background:#fff1e6;font-size:12px;color:#b85625;font-weight:600;">
-          Заявка должника на возврат: {{ pending_req.quantity | qty }} {{ unit_labels[debt.unit] }}
-        </div>
-        <div class="form-row">
-          <button
-            type="button"
-            class="btn btn-coral btn-sm"
-            style="flex:1;"
-            hx-post="/app/partials/debts/{{ debt.id }}/return-requests/{{ pending_req.id }}/confirm"
-            hx-target="#app-content"
-            hx-swap="innerHTML"
-          >Подтвердить заявку</button>
-          <button
-            type="button"
-            class="btn btn-dark btn-sm"
-            hx-post="/app/partials/debts/{{ debt.id }}/return-requests/{{ pending_req.id }}/reject"
-            hx-target="#app-content"
-            hx-swap="innerHTML"
-          >Отклонить</button>
-        </div>
-        {% else %}
-        <div class="form-row">
-          <form
-            hx-post="/app/partials/debts/{{ debt.id }}/direct-return"
-            hx-target="#app-content"
-            hx-swap="innerHTML"
-            style="flex:1;display:flex;gap:6px;"
-          >
-            <input type="hidden" name="quantity" value="{{ debt.remaining_quantity | qty }}" />
-            <button type="submit" class="btn btn-coral btn-sm btn-block">Подтвердить возврат</button>
-          </form>
-          <button
-            type="button"
-            class="btn btn-dark btn-sm"
-            hx-post="/app/partials/debts/{{ debt.id }}/forgive"
-            hx-target="#app-content"
-            hx-swap="innerHTML"
-          >Простить</button>
+        <ul class="mini-flow-list">
+          {% for item in deal.items %}
+          <li class="mini-flow-bar">
+            <span>{{ item.product_name }}</span>
+            <strong>{{ item.quantity | qty }} {{ unit_labels[item.unit] }}</strong>
+          </li>
+          {% endfor %}
+        </ul>
+
+        {% if deal.status in ['pending', 'accepted'] %}
+        <div class="mini-flow-actions">
+          {% if deal.status == 'pending' and deal.recipient_id == user.id %}
+            <button
+              type="button"
+              class="btn btn-coral btn-sm"
+              hx-post="/app/partials/deals/{{ deal.id }}/accept"
+              hx-target="#app-content"
+              hx-swap="innerHTML"
+            >Принять</button>
+            <button
+              type="button"
+              class="btn btn-soft-light btn-sm"
+              hx-post="/app/partials/deals/{{ deal.id }}/reject"
+              hx-target="#app-content"
+              hx-swap="innerHTML"
+            >Отклонить</button>
+          {% elif deal.status == 'accepted' %}
+            {% set i_confirmed = (deal.initiator_id == user.id and deal.initiator_confirmed) or (deal.recipient_id == user.id and deal.recipient_confirmed) %}
+            {% if not i_confirmed %}
+            <button
+              type="button"
+              class="btn btn-coral btn-sm"
+              hx-post="/app/partials/deals/{{ deal.id }}/confirm"
+              hx-target="#app-content"
+              hx-swap="innerHTML"
+            >Подтвердить передачу</button>
+            {% else %}
+            <span class="badge badge-ok">Вы подтвердили · ждём соседа</span>
+            {% endif %}
+            <button
+              type="button"
+              class="btn btn-soft-light btn-sm"
+              hx-post="/app/partials/deals/{{ deal.id }}/cancel"
+              hx-target="#app-content"
+              hx-swap="innerHTML"
+            >Отменить сделку</button>
+          {% elif deal.status == 'pending' and deal.initiator_id == user.id %}
+            <button
+              type="button"
+              class="btn btn-soft-light btn-sm btn-block"
+              hx-post="/app/partials/deals/{{ deal.id }}/cancel"
+              hx-target="#app-content"
+              hx-swap="innerHTML"
+            >Отменить запрос</button>
+          {% endif %}
         </div>
         {% endif %}
-        {% endif %}
-      {% endif %}
-    </article>
-    {% endfor %}
+      </article>
+      {% endfor %}
+    {% else %}
+      <div class="empty-state">
+        Активных сделок пока нет. Выберите публичный продукт соседа во вкладке «Холодильник», чтобы отправить запрос.
+      </div>
+    {% endif %}
   {% else %}
-    <div class="empty-state">Задолженностей нет.</div>
+    {% if debts %}
+      {% for debt in debts %}
+      <article class="card-white">
+        <div class="mini-flow-bar">
+          <h2 class="mini-flow-heading">{{ debt.product_name }}</h2>
+          {% if debt.status == 'active' %}
+            <span class="badge badge-warn">Активен</span>
+          {% elif debt.status == 'paid' %}
+            <span class="badge badge-ok">Погашен</span>
+          {% elif debt.status == 'forgiven' %}
+            <span class="badge badge-public">Прощён</span>
+          {% else %}
+            <span class="badge badge-private">Аннулирован</span>
+          {% endif %}
+        </div>
+        <div class="mini-flow-copy">
+          {% if debt.debtor_id == user.id %}Вы должны{% else %}Вам должны{% endif %}:
+          <b>{{ debt.remaining_quantity | qty }}</b> из {{ debt.original_quantity | qty }} {{ unit_labels[debt.unit] }}
+        </div>
+
+        {% if debt.status == 'active' %}
+          {% if debt.debtor_id == user.id %}
+          <form
+            hx-post="/app/partials/debts/{{ debt.id }}/return-request"
+            hx-target="#app-content"
+            hx-swap="innerHTML"
+            class="form-row"
+          >
+            <input
+              class="input-light"
+              name="quantity"
+              type="number"
+              step="{% if debt.unit == 'pcs' %}1{% else %}any{% endif %}"
+              min="{% if debt.unit == 'pcs' %}1{% else %}0.001{% endif %}"
+              max="{{ debt.remaining_quantity | qty }}"
+              value="{{ debt.remaining_quantity | qty }}"
+              required
+              aria-label="Количество возвращённых продуктов"
+            />
+            <button type="submit" class="btn btn-coral btn-sm">Вернул продукты</button>
+          </form>
+          {% else %}
+          {% set pending_req = pending_returns.get(debt.id) %}
+          {% if pending_req %}
+          <div class="mini-flow-notice">
+            Заявка должника на возврат: {{ pending_req.quantity | qty }} {{ unit_labels[debt.unit] }}
+          </div>
+          <div class="mini-flow-actions">
+            <button
+              type="button"
+              class="btn btn-coral btn-sm"
+              hx-post="/app/partials/debts/{{ debt.id }}/return-requests/{{ pending_req.id }}/confirm"
+              hx-target="#app-content"
+              hx-swap="innerHTML"
+            >Подтвердить заявку</button>
+            <button
+              type="button"
+              class="btn btn-soft-light btn-sm"
+              hx-post="/app/partials/debts/{{ debt.id }}/return-requests/{{ pending_req.id }}/reject"
+              hx-target="#app-content"
+              hx-swap="innerHTML"
+            >Отклонить</button>
+          </div>
+          {% else %}
+          <div class="mini-flow-actions">
+            <form
+              hx-post="/app/partials/debts/{{ debt.id }}/direct-return"
+              hx-target="#app-content"
+              hx-swap="innerHTML"
+            >
+              <input type="hidden" name="quantity" value="{{ debt.remaining_quantity | qty }}" />
+              <button type="submit" class="btn btn-coral btn-sm btn-block">Подтвердить возврат</button>
+            </form>
+            <button
+              type="button"
+              class="btn btn-soft-light btn-sm"
+              hx-post="/app/partials/debts/{{ debt.id }}/forgive"
+              hx-target="#app-content"
+              hx-swap="innerHTML"
+            >Простить</button>
+          </div>
+          {% endif %}
+          {% endif %}
+        {% endif %}
+      </article>
+      {% endfor %}
+    {% else %}
+      <div class="empty-state">Задолженностей нет.</div>
+    {% endif %}
   {% endif %}
-{% endif %}
-{% endif %}
+  {% endif %}
+</section>
