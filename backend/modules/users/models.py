@@ -36,6 +36,7 @@ class User(Base):
     )
     fridge: Mapped["Fridge | None"] = relationship(
         back_populates="members",
+        foreign_keys=[fridge_id],
         lazy="raise",
     )
 

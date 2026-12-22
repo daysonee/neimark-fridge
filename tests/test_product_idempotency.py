@@ -81,3 +81,27 @@ def test_repeat_consumption(
         assert client.post(PATH, headers=headers, json=changed).status_code == 409
     session.add.assert_called_once()
     session.commit.assert_awaited_once()
+
+
+@pytest.mark.parametrize("reserve, status", [(1, 200), (100, 409)])
+def test_full_consume_respects_reserve(
+    api: tuple[TestClient, AsyncMock], reserve: int, status: int
+) -> None:
+    client, session = api
+    now = datetime.now(UTC)
+    product = Product(
+        id=1, owner_id=1, name="Мука", quantity=Decimal(100),
+        reserved_quantity=Decimal(reserve), unit="g", visibility="public",
+        expiry_source="none", created_at=now, updated_at=now,
+    )
+    session.scalar.side_effect = [product, None]
+    res = client.post(
+        PATH, headers={"Idempotency-Key": str(uuid4())}, json={"mode": "full"}
+    )
+    assert res.status_code == status
+    assert product.quantity == product.reserved_quantity == reserve
+    if status == 200:
+        assert session.add.call_args.args[0].quantity_delta == -99
+    else:
+        session.add.assert_not_called()
+        session.commit.assert_not_awaited()

@@ -89,8 +89,11 @@
           <option value="g" {% if draft.unit == 'g' %}selected{% endif %}>г</option>
           <option value="ml" {% if draft.unit == 'ml' %}selected{% endif %}>мл</option>
         </select>
-        <input class="input-light" name="category" value="{{ draft.category or '' }}" placeholder="Категория" />
       </div>
+      <input class="input-light" name="category" value="{{ draft.category or '' }}" placeholder="Категория" maxlength="50" />
+      <label style="font-size:13px;color:#434957;min-width:0">Годен до (необязательно)
+        <input type="date" name="expires_on" class="input-light" min="{{ today }}" value="{{ draft.expires_on or '' }}" style="width:100%;min-width:0;box-sizing:border-box" />
+      </label>
     </div>
     {% endfor %}
     <button type="submit" class="btn btn-coral btn-block">Подтвердить и сохранить в холодильник</button>

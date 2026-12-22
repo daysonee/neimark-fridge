@@ -37,6 +37,12 @@ class PurchaseDraft(BaseModel):
     quantity: PositiveQuantity
 
 
+class AIIngredientDraft(IngredientDraft):
+    """Модель иногда дублирует единицу измерения исходного продукта."""
+
+    unit: Unit | None = None
+
+
 class RecipeDraft(BaseModel):
     """Предварительный рецепт от нейросети"""
 
@@ -46,7 +52,7 @@ class RecipeDraft(BaseModel):
     )
     title: str = Field(min_length=1, max_length=150)
     cooking_minutes: int = Field(ge=1, le=180)
-    ingredients: list[IngredientDraft] = Field(min_length=1, max_length=30)
+    ingredients: list[AIIngredientDraft] = Field(min_length=1, max_length=30)
     purchases: list[PurchaseDraft] = Field(default_factory=list, max_length=30)
     steps: list[CookingStep] = Field(min_length=1, max_length=15)
 

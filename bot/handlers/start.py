@@ -13,6 +13,7 @@ from bot.keyboards import (
     build_mini_app_keyboard,
     build_start_inline_keyboard,
 )
+from bot.keyboards import build_public_app_link as build_public_app_link
 
 router = Router(name="start")
 
@@ -36,20 +37,6 @@ def extract_invite_code(args: str | None) -> str | None:
         code = cleaned.removeprefix("invite_").strip()
         return code or None
     return None
-
-
-def build_public_app_link(
-    mini_app_url: str,
-    invite_code: str | None = None,
-) -> str | None:
-    """Формирует текстовую ссылку на Mini App (с учётом инвайт-кода)."""
-    url = mini_app_url.strip()
-    if not url:
-        return None
-    if invite_code:
-        sep = "&" if "?" in url else "?"
-        url = f"{url}{sep}invite={invite_code}"
-    return url
 
 
 @router.message(CommandStart())

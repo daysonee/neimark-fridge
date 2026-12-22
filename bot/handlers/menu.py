@@ -54,7 +54,9 @@ class BlockFlowState(StatesGroup):
 def normalize_invite_input(raw: str) -> str:
     """Извлекает чистый инвайт-код из текста, ссылки t.me или ссылки Mini App."""
     cleaned = raw.strip()
-    if "start=invite_" in cleaned:
+    if "startapp=invite_" in cleaned:
+        cleaned = cleaned.split("startapp=invite_", maxsplit=1)[1].split("&")[0]
+    elif "start=invite_" in cleaned:
         cleaned = cleaned.split("start=invite_", maxsplit=1)[1].split("&")[0]
     elif "invite=" in cleaned:
         cleaned = cleaned.split("invite=", maxsplit=1)[1].split("&")[0]
@@ -888,17 +890,8 @@ async def handle_product_quick_consume(
     try:
         auth = await api_client.authenticate_user(to_telegram_user(callback.from_user))
         if mode_key == "qconsume":
-            products = await api_client.get_products(
-                auth.access_token, scope="mine", limit=50
-            )
-            target = next((p for p in products if p.id == product_id), None)
-            is_last = target is not None and target.available_quantity <= 1
-            consume_req = (
-                ProductConsume(mode="full", reason="consumed")
-                if is_last
-                else ProductConsume(
-                    mode="partial", quantity=Decimal("1"), reason="consumed"
-                )
+            consume_req = ProductConsume(
+                mode="partial", quantity=Decimal("1"), reason="consumed"
             )
             await api_client.consume_product(
                 auth.access_token, product_id, consume_req, uuid4()

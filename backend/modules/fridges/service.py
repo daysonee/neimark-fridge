@@ -50,6 +50,7 @@ async def create_fridge(
 
     fridge = Fridge(
         name=data.name,
+        creator_id=user.id,
         invite_code=secrets.token_urlsafe(16),
     )
 

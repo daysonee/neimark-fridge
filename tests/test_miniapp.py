@@ -140,3 +140,74 @@ def test_mini_app_fridge_formats_quantities_without_scientific_notation(
         assert "1e+3" not in resp.text.lower()
     finally:
         app.dependency_overrides.clear()
+
+
+def test_draft_dates_keep_position_and_default(monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, _fake_user)
+    monkeypatch.setitem(app.dependency_overrides, get_session, _fake_session)
+    save = AsyncMock()
+    monkeypatch.setattr(products_service, "create_products", save)
+    monkeypatch.setattr(products_service, "get_products", AsyncMock(return_value=[]))
+    with TestClient(app) as client:
+        res = client.post(
+            "/app/partials/add-product/confirm-drafts",
+            data={
+                "name": ["Мука", "Сыр", "Молоко"],
+                "unit": ["g", "pcs", "ml"],
+                "quantity": ["100", "1", "200"],
+                "expires_on": ["", "2099-01-02", ""],
+            },
+        )
+    assert res.status_code == 200
+    a, b, c = save.await_args.args[2]
+    assert "expires_on" not in a.model_fields_set
+    assert str(b.expires_on) == "2099-01-02" and b.expiry_source == "user"
+    assert "expires_on" not in c.model_fields_set
+
+
+def test_recipe_page_after_rollback(monkeypatch: MonkeyPatch) -> None:
+    from sqlalchemy.ext.asyncio import AsyncSession
+    from sqlalchemy.orm import make_transient_to_detached
+
+    from backend.models import Product
+    from backend.modules.recipes import service
+
+    user = _fake_user()
+    make_transient_to_detached(user)
+    session = AsyncSession()
+    session.add(user)
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: user)
+    monkeypatch.setitem(app.dependency_overrides, get_session, lambda: session)
+    monkeypatch.setattr(session, "get", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        frontend_router.recipes_storage, "get_saved_recipes", AsyncMock(return_value=[])
+    )
+    product = Product(
+        id=1,
+        owner_id=user.id,
+        name="Яйца",
+        unit="pcs",
+        quantity=Decimal(3),
+        reserved_quantity=Decimal(0),
+    )
+    monkeypatch.setattr(
+        service, "get_available_products", AsyncMock(return_value=[product])
+    )
+    generate = AsyncMock()
+    monkeypatch.setattr(service, "generate_text", generate)
+    with TestClient(app) as client:
+        for unit, expected in [
+            ("pcs", "Сохранить рецепт"),
+            ("g", "ИИ изменил единицу измерения"),
+        ]:
+            generate.return_value = (
+                '{"recipe":{"title":"Омлет","cooking_minutes":10,'
+                '"ingredients":[{"product_id":1,"quantity":"2","unit":"'
+                + unit
+                + '"}],"steps":["Приготовить омлет"]}}'
+            )
+            if user not in session:
+                session.add(user)
+            res = client.post("/app/partials/recipes/generate")
+            assert res.status_code == 200 and expected in res.text
+            assert "Параметры генерации" in res.text

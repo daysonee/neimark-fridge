@@ -155,7 +155,8 @@
 
     async function bootstrapApp() {
       const params = new URLSearchParams(window.location.search);
-      const invite = params.get("invite") || "";
+      const start = tg?.initDataUnsafe?.start_param || params.get("tgWebAppStartParam") || "";
+      const invite = params.get("invite") || (start.startsWith("invite_") ? start.slice(7) : "");
       let token = getToken();
 
       if (!token && tg && tg.initData) {

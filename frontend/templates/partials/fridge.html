@@ -40,22 +40,33 @@
 </div>
 
 {% if fridge %}
-<div class="segmented">
+{% set is_admin = fridge.creator_id == user.id %}
+<div class="segmented{% if is_admin %} segmented-3{% endif %}">
   <button
     type="button"
     class="segmented-btn {% if scope == 'mine' %}active{% endif %}"
     hx-get="/app/partials/fridge?scope=mine"
     hx-target="#app-content"
     hx-swap="innerHTML"
-  >Мои продукты ({{ mine_count }})</button>
+  >Мои ({{ mine_count }})</button>
   <button
     type="button"
     class="segmented-btn {% if scope == 'block' %}active{% endif %}"
     hx-get="/app/partials/fridge?scope=block"
     hx-target="#app-content"
     hx-swap="innerHTML"
-  >Публичные блока ({{ block_count }})</button>
+  >Публичные ({{ block_count }})</button>
+  {% if is_admin %}
+  <button type="button" class="segmented-btn {% if scope == 'admin' %}active{% endif %}"
+          hx-get="/app/partials/fridge?scope=admin" hx-target="#app-content">Все блока</button>
+  {% endif %}
 </div>
+{% if fridge.creator_id %}
+<small style="color:var(--text-muted-dark)">
+  {% if is_admin %}Вы администратор. Во вкладке «Все блока» можно менять продукты участников.
+  {% else %}Администратор блока видит и может изменять даже приватные продукты.{% endif %}
+</small>
+{% endif %}
 {% endif %}
 
 <div class="chip-row">
@@ -77,7 +88,7 @@
   {% endfor %}
 </div>
 
-{% if expiring_soon %}
+{% if expiring_soon and scope != 'admin' %}
 <div class="card-dark-coral">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
     <div style="font-size:13px;font-weight:700;color:var(--brand-coral);">→ Контроль сроков ({{ expiring_soon | length }})</div>
@@ -105,6 +116,7 @@
 </div>
 {% endif %}
 
+{% set action_query = '?scope=admin' if scope == 'admin' else '' %}
 {% if products %}
   {% for product in products %}
   <article class="product-card">
@@ -115,20 +127,22 @@
           {{ product.category or 'Без категории' }} ·
           <b>{{ product.available_quantity | qty }} {{ unit_labels[product.unit] }}</b>
           {% if product.reserved_quantity > 0 %}
-            (резерв {{ product.reserved_quantity | qty }})
+            доступно · в резерве {{ product.reserved_quantity | qty }} {{ unit_labels[product.unit] }}
           {% endif %}
-          {% if scope == 'block' %}
+          {% if scope in ['block', 'admin'] %}
             · {{ product.owner_name }}{% if product.room %} (комн. {{ product.room }}){% endif %}
           {% endif %}
         </div>
       </div>
 
-      {% if product.owner_id == user.id %}
-        {% if product.unit == 'pcs' and product.available_quantity >= 1 %}
+      {% if product.owner_id == user.id or scope == 'admin' %}
+        {% if product.available_quantity <= 0 %}
+        <button type="button" class="btn btn-soft-light btn-sm" disabled>Всё в резерве</button>
+        {% elif product.unit == 'pcs' %}
         <button
           type="button"
           class="btn btn-coral btn-sm"
-          hx-post="/app/partials/products/{{ product.id }}/quick-consume"
+          hx-post="/app/partials/products/{{ product.id }}/quick-consume{{ action_query }}"
           hx-target="#app-content"
           hx-swap="innerHTML"
         >−1 шт</button>
@@ -136,10 +150,10 @@
         <button
           type="button"
           class="btn btn-soft-light btn-sm"
-          hx-post="/app/partials/products/{{ product.id }}/consume-full"
+          hx-post="/app/partials/products/{{ product.id }}/consume-full{{ action_query }}"
           hx-target="#app-content"
           hx-swap="innerHTML"
-        >✓ Списать всё</button>
+        >✓ Списать {% if product.reserved_quantity %}доступное{% else %}всё{% endif %}</button>
         {% endif %}
       {% else %}
         <button
@@ -176,12 +190,12 @@
         <span class="badge badge-private">Приватный</span>
       {% endif %}
 
-      {% if product.owner_id == user.id %}
+      {% if product.owner_id == user.id or scope == 'admin' %}
       <button
         type="button"
         class="badge badge-private"
         style="border:none;cursor:pointer;"
-        hx-post="/app/partials/products/{{ product.id }}/toggle-visibility"
+        hx-post="/app/partials/products/{{ product.id }}/toggle-visibility{{ action_query }}"
         hx-target="#app-content"
         hx-swap="innerHTML"
       >⇄ Сменить видимость</button>
@@ -190,17 +204,18 @@
         class="badge badge-dark"
         style="border:none;cursor:pointer;"
         onclick="const p=document.getElementById('ops-panel-{{ product.id }}');p.style.display=p.style.display==='none'?'flex':'none'"
-      >⚙ Частично / Остаток</button>
+      >⚙ Правка / Списание</button>
       {% endif %}
     </div>
 
-    {% if product.owner_id == user.id %}
+    {% if product.owner_id == user.id or scope == 'admin' %}
     <div
       id="ops-panel-{{ product.id }}"
       style="display:none;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid #eef1f5;"
     >
+      {% if product.available_quantity > 0 %}
       <form
-        hx-post="/app/partials/products/{{ product.id }}/consume-partial"
+        hx-post="/app/partials/products/{{ product.id }}/consume-partial{{ action_query }}"
         hx-target="#app-content"
         hx-swap="innerHTML"
         class="form-row"
@@ -210,7 +225,7 @@
           name="quantity"
           type="number"
           step="{% if product.unit == 'pcs' %}1{% else %}any{% endif %}"
-          min="{% if product.unit == 'pcs' %}1{% else %}0.1{% endif %}"
+          min="{% if product.unit == 'pcs' %}1{% else %}0.001{% endif %}"
           max="{{ product.available_quantity | qty }}"
           placeholder="Кол-во ({{ unit_labels[product.unit] }})"
           required
@@ -221,8 +236,10 @@
         </select>
         <button type="submit" class="btn btn-coral btn-sm">Списать</button>
       </form>
+      {% endif %}
+      <small>Общий остаток{% if product.reserved_quantity %} с учётом резерва {{ product.reserved_quantity | qty }} {{ unit_labels[product.unit] }}{% endif %}</small>
       <form
-        hx-post="/app/partials/products/{{ product.id }}/adjust"
+        hx-post="/app/partials/products/{{ product.id }}/adjust{{ action_query }}"
         hx-target="#app-content"
         hx-swap="innerHTML"
         class="form-row"
@@ -232,17 +249,30 @@
           name="remaining_quantity"
           type="number"
           step="{% if product.unit == 'pcs' %}1{% else %}any{% endif %}"
-          min="0"
+          min="{{ product.reserved_quantity | qty }}"
           value="{{ product.quantity | qty }}"
           placeholder="Фактический остаток"
           required
         />
-        <button type="submit" class="btn btn-dark btn-sm">Скорректировать</button>
+        <button type="submit" class="btn btn-dark btn-sm">Задать остаток</button>
+      </form>
+      <form hx-post="/app/partials/products/{{ product.id }}/edit{{ action_query }}"
+            hx-target="#app-content" style="display:grid;gap:6px;grid-template-columns:minmax(0,1fr)">
+        <label class="form-label">Название
+          <input class="input-light" name="name" value="{{ product.name }}" required maxlength="100">
+        </label>
+        <label class="form-label">Категория
+          <input class="input-light" name="category" value="{{ product.category or '' }}" maxlength="50">
+        </label>
+        <label class="form-label">Годен до
+          <input class="input-light" type="date" name="expires_on" value="{{ product.expires_on or '' }}">
+        </label>
+        <button class="btn btn-dark btn-sm" type="submit">Сохранить карточку</button>
       </form>
     </div>
     {% endif %}
 
-    {% if product.owner_id != user.id %}
+    {% if product.owner_id != user.id and scope != 'admin' %}
     <form
       id="req-form-{{ product.id }}"
       hx-post="/app/partials/deals/create"

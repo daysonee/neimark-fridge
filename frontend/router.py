@@ -164,29 +164,28 @@ async def _render_fridge_page(
     session: SessionDep,
     user: CurrentUser,
     *,
-    scope: Literal["mine", "block"] = "mine",
+    scope: Literal["mine", "block", "admin"] = "mine",
     category: str | None = None,
     message: str | None = None,
     error: str | None = None,
 ) -> HTMLResponse:
     fridge = await fridges_service.get_current_fridge(session, user)
-    effective_scope: Literal["mine", "block"] = (
+    effective_scope: Literal["mine", "block", "admin"] = (
         scope if fridge is not None else "mine"
     )
-    mine_all = await products_service.get_products(session, user, "mine", None, None)
+    mine_all = await products_service.get_products(session, user, "mine", limit=None)
     block_all = (
-        await products_service.get_products(session, user, "block", None, None)
+        await products_service.get_products(session, user, "block", limit=None)
         if fridge is not None
         else []
     )
-    products = await products_service.get_products(
-        session,
-        user,
-        effective_scope,
-        None,
-        category or None,
-    )
-    source_for_cats = mine_all if effective_scope == "mine" else block_all
+    if effective_scope == "admin":
+        source_for_cats = await products_service.get_products(
+            session, user, "admin", limit=None
+        )
+    else:
+        source_for_cats = mine_all if effective_scope == "mine" else block_all
+    products = [p for p in source_for_cats if not category or p.category == category]
     categories = sorted({p.category for p in source_for_cats if p.category})
 
     soon_limit = datetime.now(MOSCOW).date() + timedelta(days=3)
@@ -467,7 +466,7 @@ async def partial_fridge(
     request: Request,
     session: SessionDep,
     user: CurrentUser,
-    scope: Literal["mine", "block"] = "mine",
+    scope: Literal["mine", "block", "admin"] = "mine",
     category: str | None = None,
 ) -> HTMLResponse:
     return await _render_fridge_page(
@@ -484,24 +483,24 @@ async def partial_quick_consume(
     request: Request,
     session: SessionDep,
     user: CurrentUser,
+    scope: Literal["mine", "admin"] = "mine",
 ) -> HTMLResponse:
     try:
-        product = await products_service.get_product(session, user, product_id)
-        mode: Literal["full", "partial"] = (
-            "full" if product.available_quantity <= 1 else "partial"
-        )
-        qty = None if mode == "full" else Decimal("1")
         await products_service.consume_product(
             session,
             user,
             product_id,
-            ProductConsume(mode=mode, quantity=qty, reason="consumed"),
+            ProductConsume(mode="partial", quantity=Decimal("1"), reason="consumed"),
             uuid4(),
         )
     except (HTTPException, ValueError) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
-        return await _render_fridge_page(request, session, user, error=str(detail))
-    return await _render_fridge_page(request, session, user, message="Списано −1 шт")
+        return await _render_fridge_page(
+            request, session, user, scope=scope, error=str(detail)
+        )
+    return await _render_fridge_page(
+        request, session, user, scope=scope, message="Списано −1 шт"
+    )
 
 
 @router.post(
@@ -513,6 +512,7 @@ async def partial_consume_full(
     request: Request,
     session: SessionDep,
     user: CurrentUser,
+    scope: Literal["mine", "admin"] = "mine",
 ) -> HTMLResponse:
     try:
         await products_service.consume_product(
@@ -524,9 +524,11 @@ async def partial_consume_full(
         )
     except (HTTPException, ValueError) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
-        return await _render_fridge_page(request, session, user, error=str(detail))
+        return await _render_fridge_page(
+            request, session, user, scope=scope, error=str(detail)
+        )
     return await _render_fridge_page(
-        request, session, user, message="Продукт полностью списан"
+        request, session, user, scope=scope, message="Списано всё доступное количество"
     )
 
 
@@ -539,6 +541,7 @@ async def partial_toggle_visibility(
     request: Request,
     session: SessionDep,
     user: CurrentUser,
+    scope: Literal["mine", "admin"] = "mine",
 ) -> HTMLResponse:
     try:
         product = await products_service.get_product(session, user, product_id)
@@ -548,9 +551,11 @@ async def partial_toggle_visibility(
         )
     except (HTTPException, ValueError) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
-        return await _render_fridge_page(request, session, user, error=str(detail))
+        return await _render_fridge_page(
+            request, session, user, scope=scope, error=str(detail)
+        )
     return await _render_fridge_page(
-        request, session, user, message="Видимость обновлена"
+        request, session, user, scope=scope, message="Видимость обновлена"
     )
 
 
@@ -565,30 +570,27 @@ async def partial_consume_partial(
     user: CurrentUser,
     quantity: Annotated[str, Form()],
     reason: Annotated[Literal["consumed", "discarded"], Form()] = "consumed",
+    scope: Literal["mine", "admin"] = "mine",
 ) -> HTMLResponse:
     try:
         product = await products_service.get_product(session, user, product_id)
         qty = _parse_decimal(quantity)
-        mode: Literal["full", "partial"] = (
-            "full" if qty >= product.available_quantity else "partial"
-        )
-        consume_data = ProductConsume(
-            mode=mode,
-            quantity=None if mode == "full" else qty,
-            reason=reason,
-        )
+        consume_data = ProductConsume(mode="partial", quantity=qty, reason=reason)
         await products_service.consume_product(
             session, user, product_id, consume_data, uuid4()
         )
     except (HTTPException, ValueError) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
-        return await _render_fridge_page(request, session, user, error=str(detail))
+        return await _render_fridge_page(
+            request, session, user, scope=scope, error=str(detail)
+        )
     verb = "Утилизировано" if reason == "discarded" else "Списано"
     unit_label = UNIT_LABELS.get(product.unit, product.unit)
     return await _render_fridge_page(
         request,
         session,
         user,
+        scope=scope,
         message=f"{verb}: {format_qty(qty)} {unit_label}",
     )
 
@@ -603,6 +605,7 @@ async def partial_adjust_product(
     session: SessionDep,
     user: CurrentUser,
     remaining_quantity: Annotated[str, Form()],
+    scope: Literal["mine", "admin"] = "mine",
 ) -> HTMLResponse:
     try:
         await products_service.adjust_product(
@@ -613,9 +616,45 @@ async def partial_adjust_product(
         )
     except (HTTPException, ValueError) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
-        return await _render_fridge_page(request, session, user, error=str(detail))
+        return await _render_fridge_page(
+            request, session, user, scope=scope, error=str(detail)
+        )
     return await _render_fridge_page(
-        request, session, user, message="Остаток скорректирован"
+        request, session, user, scope=scope, message="Остаток скорректирован"
+    )
+
+
+@router.post("/app/partials/products/{product_id}/edit", response_class=HTMLResponse)
+async def partial_edit_product(
+    product_id: int,
+    request: Request,
+    session: SessionDep,
+    user: CurrentUser,
+    name: Annotated[str, Form()],
+    category: Annotated[str, Form()] = "",
+    expires_on: Annotated[str, Form()] = "",
+    scope: Literal["mine", "admin"] = "mine",
+) -> HTMLResponse:
+    try:
+        current = await products_service.get_product(session, user, product_id)
+        changes: dict[str, Any] = {"name": name, "category": category.strip() or None}
+        expiry = _parse_date(expires_on)
+        if expiry != current.expires_on:
+            changes["expires_on"] = expiry
+        await products_service.update_product(
+            session, user, product_id, ProductUpdate(**changes)
+        )
+    except (HTTPException, ValueError) as exc:
+        detail = (
+            exc.detail
+            if isinstance(exc, HTTPException)
+            else "Проверьте название, категорию и дату"
+        )
+        return await _render_fridge_page(
+            request, session, user, scope=scope, error=str(detail)
+        )
+    return await _render_fridge_page(
+        request, session, user, scope=scope, message="Карточка обновлена"
     )
 
 
@@ -844,9 +883,13 @@ async def partial_confirm_drafts(
     quantity: Annotated[list[str], Form()],
     unit: Annotated[list[Unit], Form()],
     category: Annotated[list[str] | None, Form()] = None,
+    expires_on: Annotated[list[str] | None, Form()] = None,
 ) -> HTMLResponse:
     try:
         cats = category or []
+        dates = expires_on or [""] * len(name)
+        if len(dates) != len(name):
+            raise ValueError("Проверьте даты продуктов")
         items: list[ProductCreate] = []
         for idx, item_name in enumerate(name):
             cat = cats[idx] if idx < len(cats) and cats[idx].strip() else None
@@ -856,6 +899,11 @@ async def partial_confirm_drafts(
                     quantity=_parse_decimal(quantity[idx]),
                     unit=unit[idx],
                     category=cat,
+                    **(
+                        {"expires_on": date.fromisoformat(dates[idx])}
+                        if dates[idx]
+                        else {}
+                    ),
                 )
             )
         await products_service.create_products(session, user, items)
@@ -1114,6 +1162,9 @@ async def partial_recipes_generate(
     allow_neighbor_products: bool = Form(default=False),
     allow_extra_purchases: bool = Form(default=False),
 ) -> HTMLResponse:
+    # Сервис освобождает соединение через rollback до вызова GigaChat.
+    # Шаблону нужны уже загруженные поля пользователя и при ошибке генерации.
+    session.expunge(user)
     try:
         recipe = await recipes_service.generate_recipe(
             session,

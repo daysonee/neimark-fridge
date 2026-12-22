@@ -417,3 +417,13 @@ def test_bot_invite_onboarding_and_descriptions() -> None:
     assert share_btn.url is not None
     assert "https://t.me/share/url" in share_btn.url
     assert "invite_CODE123" in share_btn.url
+
+
+def test_telegram_app_link() -> None:
+    url = "https://t.me/neimark_fridge_bot/app"
+    link = build_public_app_link(url, "code_1")
+    assert link == url + "?startapp=invite_code_1"
+    assert normalize_invite_input(link) == "code_1"
+    kb = build_mini_app_keyboard(url, "code_1")
+    assert kb and kb.inline_keyboard[0][0].url == link
+    assert kb.inline_keyboard[0][0].web_app is None

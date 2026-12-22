@@ -23,7 +23,7 @@ router = APIRouter(prefix="/products", tags=["Products"])
 async def list_products(
     session: SessionDep,
     user: CurrentUser,
-    scope: Literal["mine", "block"] = "mine",
+    scope: Literal["mine", "block", "admin"] = "mine",
     search: str | None = None,
     category: str | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,

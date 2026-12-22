@@ -38,17 +38,23 @@ MENU_BUTTON_TEXTS: frozenset[str] = frozenset(
 )
 
 
-def _format_mini_app_url(
-    mini_app_url: str,
-    invite_code: str | None = None,
+def build_public_app_link(
+    mini_app_url: str, invite_code: str | None = None
 ) -> str | None:
     url = mini_app_url.strip()
-    if not url.startswith("https://"):
+    if not url:
         return None
     if invite_code:
         sep = "&" if "?" in url else "?"
-        url = f"{url}{sep}invite={invite_code}"
+        param = "startapp=invite_" if url.startswith("https://t.me/") else "invite="
+        url = f"{url}{sep}{param}{quote(invite_code, safe='')}"
     return url
+
+
+def _app_button(url: str, text: str) -> InlineKeyboardButton:
+    if url.startswith("https://t.me/"):
+        return InlineKeyboardButton(text=text, url=url)
+    return InlineKeyboardButton(text=text, web_app=WebAppInfo(url=url))
 
 
 def build_main_reply_keyboard() -> ReplyKeyboardMarkup:
@@ -71,18 +77,11 @@ def build_mini_app_keyboard(
     invite_code: str | None = None,
 ) -> InlineKeyboardMarkup | None:
     """Создаёт кнопку открытия Telegram Mini App."""
-    url = _format_mini_app_url(mini_app_url, invite_code=invite_code)
-    if url is None:
+    url = build_public_app_link(mini_app_url, invite_code=invite_code)
+    if not url or not url.startswith("https://"):
         return None
     return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="Открыть холодильник НЕЙМАРК",
-                    web_app=WebAppInfo(url=url),
-                )
-            ]
-        ]
+        inline_keyboard=[[_app_button(url, "Открыть холодильник НЕЙМАРК")]]
     )
 
 
@@ -93,16 +92,9 @@ def build_start_inline_keyboard(
 ) -> InlineKeyboardMarkup:
     """Создаёт inline-панель быстрых разделов под приветственным сообщением."""
     rows: list[list[InlineKeyboardButton]] = []
-    url = _format_mini_app_url(mini_app_url, invite_code=invite_code)
-    if url is not None:
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    text="Открыть холодильник НЕЙМАРК",
-                    web_app=WebAppInfo(url=url),
-                )
-            ]
-        )
+    url = build_public_app_link(mini_app_url, invite_code=invite_code)
+    if url and url.startswith("https://"):
+        rows.append([_app_button(url, "Открыть холодильник НЕЙМАРК")])
     if invite_code and not has_fridge and len(invite_code.encode("utf-8")) <= 48:
         rows.append(
             [
@@ -238,7 +230,7 @@ def build_consume_picker_keyboard(
 ) -> InlineKeyboardMarkup:
     """Кнопки быстрого списания конкретных продуктов в чате."""
     rows: list[list[InlineKeyboardButton]] = []
-    for prod in products[:8]:
+    for prod in [p for p in products if p.available_quantity > 0][:8]:
         qty = format_qty(prod.available_quantity)
         unit = format_unit(prod.unit)
         short_name = prod.name[:24]
@@ -255,7 +247,7 @@ def build_consume_picker_keyboard(
             rows.append(
                 [
                     InlineKeyboardButton(
-                        text=f"✓ Списать всё · {short_name} ({qty} {unit})",
+                        text=f"✓ Списать доступное · {short_name} ({qty} {unit})",
                         callback_data=f"prod:fconsume:{prod.id}",
                     )
                 ]
@@ -544,14 +536,11 @@ def build_notification_keyboard(
             ]
         )
 
-    url = _format_mini_app_url(mini_app_url)
-    if url is not None:
+    url = build_public_app_link(mini_app_url)
+    if url and url.startswith("https://"):
         rows.append(
             [
-                InlineKeyboardButton(
-                    text="Открыть Mini App",
-                    web_app=WebAppInfo(url=url),
-                )
+                _app_button(url, "Открыть Mini App")
             ]
         )
 

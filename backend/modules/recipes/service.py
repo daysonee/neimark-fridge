@@ -119,6 +119,11 @@ def validate_recipe(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail="ИИ предложил недопустимый ингредиент",
             )
+        if item.unit is not None and item.unit != product.unit:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="ИИ изменил единицу измерения продукта. Попробуйте ещё раз.",
+            )
         if item.quantity > product.available_quantity:
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
