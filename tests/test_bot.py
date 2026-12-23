@@ -66,10 +66,7 @@ def test_notification_keyboard_actions() -> None:
     assert deal_kb.inline_keyboard[0][0].callback_data == "deal:accept:42"
     assert deal_kb.inline_keyboard[0][1].callback_data == "deal:reject:42"
 
-    debt_kb = build_notification_keyboard("debt.return_requested", 7)
-    assert debt_kb is not None
-    assert debt_kb.inline_keyboard[0][0].callback_data == "debt_return:confirm:7"
-    assert debt_kb.inline_keyboard[0][1].callback_data == "debt_return:reject:7"
+    assert build_notification_keyboard("debt.return_requested", 7) is None
 
     expiry_kb = build_notification_keyboard("product.expiry_soon", 3)
     assert expiry_kb is None
@@ -111,11 +108,11 @@ def test_drafts_to_products_and_preview() -> None:
     assert "Требуют уточнения" in preview
     assert "Уточните цену" in preview
 
-    kb_valid = build_draft_confirm_keyboard(True)
-    assert kb_valid.inline_keyboard[0][0].callback_data == "draft:confirm"
+    kb_valid = build_draft_confirm_keyboard(True, "a")
+    assert kb_valid.inline_keyboard[0][0].callback_data == "draft:confirm:a"
 
-    kb_empty = build_draft_confirm_keyboard(False)
-    assert kb_empty.inline_keyboard[0][0].callback_data == "draft:cancel"
+    kb_empty = build_draft_confirm_keyboard(False, "b")
+    assert kb_empty.inline_keyboard[0][0].callback_data == "draft:cancel:b"
 
 
 def test_text_drafts_to_products() -> None:

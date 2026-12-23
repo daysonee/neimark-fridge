@@ -42,6 +42,7 @@ class NotificationDelivery(BaseModel):
     event_type: NotificationType
     entity_id: int
     message: str
+    request_id: int | None = None
     delivery_token: UUID
     created_at: datetime
 

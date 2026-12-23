@@ -38,19 +38,23 @@
       type="button"
       class="segmented-btn {% if tab == 'deals' %}active{% endif %}"
       aria-pressed="{{ 'true' if tab == 'deals' else 'false' }}"
-      hx-get="/app/partials/exchange?tab=deals"
+      hx-get="/app/partials/exchange?tab=deals{% if active %}&amp;active=true{% endif %}"
       hx-target="#app-content"
       hx-swap="innerHTML"
-    >Мои сделки <span class="fridge-scope-count">{{ deals | length }}</span></button>
+    >Мои сделки <span class="fridge-scope-count">{{ deal_count }}</span></button>
     <button
       type="button"
       class="segmented-btn {% if tab == 'debts' %}active{% endif %}"
       aria-pressed="{{ 'true' if tab == 'debts' else 'false' }}"
-      hx-get="/app/partials/exchange?tab=debts"
+      hx-get="/app/partials/exchange?tab=debts{% if active %}&amp;active=true{% endif %}"
       hx-target="#app-content"
       hx-swap="innerHTML"
-    >Долги <span class="fridge-scope-count">{{ debts | length }}</span></button>
+    >Долги <span class="fridge-scope-count">{{ debt_count }}</span></button>
   </div>
+
+  <button type="button" class="btn btn-surface btn-sm"
+    hx-get="/app/partials/exchange?tab={{ tab }}&amp;active={{ 'false' if active else 'true' }}"
+    hx-target="#app-content">{{ 'Все записи' if active else 'Только активные' }}</button>
 
   {% if tab == 'deals' %}
     {% if deals %}
@@ -115,8 +119,11 @@
               hx-swap="innerHTML"
             >Подтвердить передачу</button>
             {% else %}
-            <span class="badge badge-ok">Вы подтвердили · ждём соседа</span>
+            <button type="button" class="btn btn-soft-light btn-sm"
+            hx-post="/app/partials/deals/{{ deal.id }}/withdraw-confirmation"
+            hx-target="#app-content">Отозвать подтверждение</button>
             {% endif %}
+            {% if not deal.initiator_confirmed and not deal.recipient_confirmed %}
             <button
               type="button"
               class="btn btn-soft-light btn-sm"
@@ -124,6 +131,7 @@
               hx-target="#app-content"
               hx-swap="innerHTML"
             >Отменить сделку</button>
+            {% endif %}
           {% elif deal.status == 'pending' and deal.initiator_id == user.id %}
             <button
               type="button"
@@ -167,6 +175,7 @@
           {% if debt.debtor_id == user.id %}
           <form
             hx-post="/app/partials/debts/{{ debt.id }}/return-request"
+            hx-vals='{"operation_id":"{{ new_operation_id() }}"}'
             hx-target="#app-content"
             hx-swap="innerHTML"
             class="form-row"
@@ -210,6 +219,7 @@
           <div class="mini-flow-actions">
             <form
               hx-post="/app/partials/debts/{{ debt.id }}/direct-return"
+              hx-vals='{"operation_id":"{{ new_operation_id() }}"}'
               hx-target="#app-content"
               hx-swap="innerHTML"
             >
@@ -235,3 +245,5 @@
   {% endif %}
   {% endif %}
 </section>
+{% set page_url = '/app/partials/exchange?tab=' ~ tab ~ ('&active=true&' if active else '&') %}
+{% include 'partials/pagination.html' %}

@@ -76,6 +76,11 @@ class RecipeIngredient(Base):
             "unit != 'pcs' OR quantity = trunc(quantity)",
             name="ck_recipe_ingredients_whole_pieces",
         ),
+        CheckConstraint(
+            "(status = 'purchase' AND product_id IS NULL) OR "
+            "(status IN ('own', 'neighbor_request') AND product_id IS NOT NULL)",
+            name="ck_recipe_ingredients_source",
+        ),
         UniqueConstraint(
             "recipe_id",
             "product_id",
@@ -88,7 +93,8 @@ class RecipeIngredient(Base):
         ForeignKey("recipes.id", ondelete="CASCADE"),
         index=True,
     )
-    product_id: Mapped[int] = mapped_column(
+    status: Mapped[str] = mapped_column(String(20), server_default="own")
+    product_id: Mapped[int | None] = mapped_column(
         BigInteger,
         ForeignKey("products.id"),
     )

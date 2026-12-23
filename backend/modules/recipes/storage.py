@@ -44,7 +44,7 @@ def recipe_to_response(recipe: Recipe) -> SavedRecipeResponse:
                     "name": item.product_name,
                     "quantity": item.quantity,
                     "unit": item.unit,
-                    "status": "own",
+                    "status": item.status,
                 }
                 for item in recipe.ingredients
             ],
@@ -71,21 +71,19 @@ async def save_recipe(
 ) -> SavedRecipeResponse:
     """Сохраняет рецепт и проверяет принадлежность продуктов"""
 
-    own = [
-        item
-        for item in data.ingredients
-        if isinstance(item, IngredientRead) and item.status == "own"
-    ]
-    if len(own) != len(data.ingredients):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Перед сохранением выберите свои продукты для всех ингредиентов",
+    linked = [item for item in data.ingredients if isinstance(item, IngredientRead)]
+    quantities = get_quantities(list(linked))
+    products = (
+        await get_available_products(
+            session,
+            user_id,
+            set(quantities),
+            allow_neighbor_products=any(
+                item.status == "neighbor_request" for item in linked
+            ),
         )
-    quantities = get_quantities(list(own))
-    products = await get_available_products(
-        session,
-        user_id,
-        set(quantities),
+        if linked
+        else []
     )
 
     available = {product.id: product for product in products}
@@ -98,9 +96,19 @@ async def save_recipe(
         ingredients=[],
     )
 
-    for item in own:
+    for item in data.ingredients:
+        if item.status == "purchase":
+            recipe.ingredients.append(
+                RecipeIngredient(
+                    status=item.status,
+                    product_name=item.name,
+                    quantity=item.quantity,
+                    unit=item.unit,
+                )
+            )
+            continue
         product = available.get(item.product_id)
-        if product is None:
+        if product is None or (product.owner_id == user_id) != (item.status == "own"):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Один из продуктов больше недоступен",
@@ -118,6 +126,7 @@ async def save_recipe(
             )
         recipe.ingredients.append(
             RecipeIngredient(
+                status=item.status,
                 product_id=product.id,
                 product_name=product.name,
                 quantity=item.quantity,
@@ -176,6 +185,12 @@ async def cook_recipe(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Рецепт не найден",
+        )
+
+    if any(item.status != "own" for item in recipe.ingredients):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Списать ингредиенты можно только для рецепта из своих продуктов",
         )
 
     quantities = get_quantities(data.ingredients)

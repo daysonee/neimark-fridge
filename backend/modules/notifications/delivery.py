@@ -46,6 +46,20 @@ async def claim_notifications(
         notification.available_at = now + DELIVERY_TIMEOUT
         notification.attempts += 1
 
+        request_id = None
+        if notification.event_type == "debt.return_requested":
+            # notify_user добавляет ID заявки в конец ключа дедупликации.
+            prefix, _, occurrence = notification.deduplication_key.rpartition(":")
+            if (
+                prefix == (
+                    f"debt.return_requested:{notification.entity_id}:"
+                    f"{notification.user_id}"
+                )
+                and occurrence.isdecimal()
+                and 0 < int(occurrence) < 2**63
+            ):
+                request_id = int(occurrence)
+
         notifications.append(
             NotificationDelivery.model_validate(
                 {
@@ -54,6 +68,7 @@ async def claim_notifications(
                     "event_type": notification.event_type,
                     "entity_id": notification.entity_id,
                     "message": notification.message,
+                    "request_id": request_id,
                     "delivery_token": delivery_token,
                     "created_at": notification.created_at,
                 }

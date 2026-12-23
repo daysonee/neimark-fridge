@@ -1,0 +1,11 @@
+{% if page and (page > 1 or has_next) %}
+<nav aria-label="Страницы списка" class="form-row" hx-target="#app-content">
+  {% if page > 1 %}
+  <button type="button" class="btn btn-surface btn-sm" hx-get="{{ page_url }}page={{ page - 1 }}">Назад</button>
+  {% endif %}
+  <span>Страница {{ page }}</span>
+  {% if has_next %}
+  <button type="button" class="btn btn-surface btn-sm" hx-get="{{ page_url }}page={{ page + 1 }}">Далее</button>
+  {% endif %}
+</nav>
+{% endif %}

@@ -174,6 +174,7 @@
             class="btn btn-soft-light btn-sm"
             aria-label="Списать одну штуку: {{ product.name }}"
             hx-post="/app/partials/products/{{ product.id }}/quick-consume{{ action_query }}"
+            hx-vals='{"operation_id":"{{ new_operation_id() }}"}'
             hx-target="#app-content"
             hx-swap="innerHTML"
           >−1 шт</button>
@@ -182,6 +183,7 @@
             type="button"
             class="btn btn-soft-light btn-sm"
             hx-post="/app/partials/products/{{ product.id }}/consume-full{{ action_query }}"
+            hx-vals='{"operation_id":"{{ new_operation_id() }}"}'
             hx-target="#app-content"
             hx-swap="innerHTML"
           >Списать {% if product.reserved_quantity %}доступное{% else %}всё{% endif %}</button>
@@ -220,6 +222,7 @@
         {% if product.available_quantity > 0 %}
         <form
           hx-post="/app/partials/products/{{ product.id }}/consume-partial{{ action_query }}"
+          hx-vals='{"operation_id":"{{ new_operation_id() }}"}'
           hx-target="#app-content"
           hx-swap="innerHTML"
           class="form-row"
@@ -303,7 +306,7 @@
             name="quantity"
             type="number"
             step="{% if product.unit == 'pcs' %}1{% else %}any{% endif %}"
-            min="{% if product.unit == 'pcs' %}1{% else %}0.1{% endif %}"
+            min="{% if product.unit == 'pcs' %}1{% else %}0.001{% endif %}"
             max="{{ product.available_quantity | qty }}"
             value="{% if product.unit == 'pcs' %}1{% else %}{{ product.available_quantity | qty }}{% endif %}"
             required
@@ -312,10 +315,11 @@
         </div>
         {% if mine_products %}
         <div id="swap-fields-{{ product.id }}" class="form-row" style="display:none;">
-          <select name="offered_product_id" class="select-light">
+          <select name="offered_product_id" class="select-light"
+            onchange="const field=this.form.elements.offered_quantity; const pcs=this.selectedOptions[0].dataset.unit==='pcs'; field.min=pcs?'1':'0.001'; field.step=pcs?'1':'any'">
             <option value="">Мой продукт взамен...</option>
             {% for mp in mine_products %}
-            <option value="{{ mp.id }}">{{ mp.name }} ({{ mp.available_quantity | qty }} {{ unit_labels[mp.unit] }})</option>
+            <option value="{{ mp.id }}" data-unit="{{ mp.unit }}">{{ mp.name }} ({{ mp.available_quantity | qty }} {{ unit_labels[mp.unit] }})</option>
             {% endfor %}
           </select>
           <input
@@ -323,7 +327,7 @@
             name="offered_quantity"
             type="number"
             step="any"
-            min="0.1"
+            min="0.001"
             placeholder="Кол-во"
             style="max-width:96px;"
           />

@@ -180,6 +180,7 @@
       Ваши продукты останутся у вас в приватном режиме.
     </p>
     <form hx-post="/app/partials/profile/leave-confirm" hx-target="#app-content" hx-swap="innerHTML" class="mini-flow-actions">
+      <input type="hidden" name="preview_json" value="{{ leave_preview.model_dump_json() }}" />
       <button type="submit" class="btn btn-danger-outline btn-sm">Выйти из блока</button>
       <button type="button" class="btn btn-surface btn-sm" hx-get="/app/partials/profile" hx-target="#app-content" hx-swap="innerHTML">Отмена</button>
     </form>

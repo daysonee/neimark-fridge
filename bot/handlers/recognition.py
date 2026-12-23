@@ -1,5 +1,6 @@
 from io import BytesIO
 from typing import Any
+from uuid import uuid4
 
 from aiogram import Bot, F, Router
 from aiogram.fsm.context import FSMContext
@@ -100,6 +101,29 @@ def format_draft_preview(
     return "\n".join(lines)
 
 
+async def _show_draft(
+    status_msg: Message,
+    state: FSMContext,
+    drafts: list[ProductDraft] | list[ImageProductDraft],
+    warnings: list[str],
+) -> None:
+    ready, skipped = drafts_to_products(drafts)
+    draft_id = uuid4().hex
+    await state.set_state(DraftConfirmState.waiting_confirmation)
+    await state.update_data(
+        draft_id=draft_id,
+        draft_items=[
+            item.model_dump(mode="json", exclude_unset=True) for item in ready
+        ],
+    )
+
+    preview = format_draft_preview(ready, skipped, warnings)
+    await status_msg.edit_text(
+        preview,
+        reply_markup=build_draft_confirm_keyboard(bool(ready), draft_id),
+    )
+
+
 @router.message(F.text & ~F.text.startswith("/"))
 async def handle_text_recognition(
     message: Message,
@@ -118,19 +142,7 @@ async def handle_text_recognition(
         await status_msg.edit_text(f"Не удалось распознать текст: {exc.detail}")
         return
 
-    ready, skipped = drafts_to_products(result.items)
-    await state.set_state(DraftConfirmState.waiting_confirmation)
-    await state.update_data(
-        draft_items=[
-            item.model_dump(mode="json", exclude_unset=True) for item in ready
-        ],
-    )
-
-    preview = format_draft_preview(ready, skipped, result.warnings)
-    await status_msg.edit_text(
-        preview,
-        reply_markup=build_draft_confirm_keyboard(bool(ready)),
-    )
+    await _show_draft(status_msg, state, result.items, result.warnings)
 
 
 @router.message(F.photo)
@@ -164,22 +176,10 @@ async def handle_photo_recognition(
         await status_msg.edit_text(f"Не удалось распознать изображение: {exc.detail}")
         return
 
-    ready, skipped = drafts_to_products(result.items)
-    await state.set_state(DraftConfirmState.waiting_confirmation)
-    await state.update_data(
-        draft_items=[
-            item.model_dump(mode="json", exclude_unset=True) for item in ready
-        ],
-    )
-
-    preview = format_draft_preview(ready, skipped, result.warnings)
-    await status_msg.edit_text(
-        preview,
-        reply_markup=build_draft_confirm_keyboard(bool(ready)),
-    )
+    await _show_draft(status_msg, state, result.items, result.warnings)
 
 
-@router.callback_query(F.data == "draft:confirm")
+@router.callback_query(F.data.startswith("draft:confirm"))
 async def handle_draft_confirm(
     callback: CallbackQuery,
     state: FSMContext,
@@ -187,6 +187,10 @@ async def handle_draft_confirm(
 ) -> None:
     """Сохраняет подтверждённые черновики продуктов в холодильник."""
     data: dict[str, Any] = await state.get_data()
+    draft_id = data.get("draft_id")
+    if not draft_id or callback.data != f"draft:confirm:{draft_id}":
+        await callback.answer("Черновик устарел. Откройте последний.", show_alert=True)
+        return
     raw_items: list[dict[str, Any]] = data.get("draft_items", [])
     if not raw_items:
         await callback.answer("Черновик устарел или пуст", show_alert=True)
@@ -220,12 +224,16 @@ async def handle_draft_confirm(
     await callback.answer("Продукты добавлены!")
 
 
-@router.callback_query(F.data == "draft:cancel")
+@router.callback_query(F.data.startswith("draft:cancel"))
 async def handle_draft_cancel(
     callback: CallbackQuery,
     state: FSMContext,
 ) -> None:
     """Отменяет добавление распознанных черновиков."""
+    draft_id = await state.get_value("draft_id")
+    if not draft_id or callback.data != f"draft:cancel:{draft_id}":
+        await callback.answer("Черновик устарел. Откройте последний.", show_alert=True)
+        return
     await state.clear()
     if isinstance(callback.message, Message):
         await callback.message.edit_text("Добавление продуктов отменено.")

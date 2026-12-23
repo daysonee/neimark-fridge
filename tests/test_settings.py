@@ -1,6 +1,6 @@
 import asyncio
 from decimal import Decimal
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from fastapi import HTTPException
@@ -70,6 +70,7 @@ def test_recipe_settings() -> None:
         patch(f"{module}.get_settings", return_value=settings),
         patch(f"{module}.get_available_products", return_value=[product]) as products,
         patch(f"{module}.generate_text", return_value=response),
+        patch(f"{module}.review_recipe", return_value=None),
     ):
         result = asyncio.run(generate_recipe(session, 1, RecipeRequest()))
         assert products.call_args.kwargs["allow_neighbor_products"]
@@ -84,6 +85,8 @@ def test_recipe_settings() -> None:
             asyncio.run(generate_recipe(session, 1, request))
         assert error.value.status_code == 502
 
+    # Если сосед скрыл свою партию после генерации, сохранять её нельзя.
+    session.scalars.return_value = Mock(all=Mock(return_value=[]))
     data = RecipeCreate.model_validate(result.model_dump())
     with pytest.raises(HTTPException) as error:
         asyncio.run(save_recipe(session, 1, data))

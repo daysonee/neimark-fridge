@@ -138,7 +138,9 @@ def build_start_inline_keyboard(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def build_draft_confirm_keyboard(has_valid_items: bool) -> InlineKeyboardMarkup:
+def build_draft_confirm_keyboard(
+    has_valid_items: bool, draft_id: str
+) -> InlineKeyboardMarkup:
     """Создаёт клавиатуру подтверждения распознанных черновиков продуктов."""
     rows: list[list[InlineKeyboardButton]] = []
     if has_valid_items:
@@ -146,11 +148,11 @@ def build_draft_confirm_keyboard(has_valid_items: bool) -> InlineKeyboardMarkup:
             [
                 InlineKeyboardButton(
                     text="✅ Добавить в холодильник",
-                    callback_data="draft:confirm",
+                    callback_data=f"draft:confirm:{draft_id}",
                 ),
                 InlineKeyboardButton(
                     text="Отмена",
-                    callback_data="draft:cancel",
+                    callback_data=f"draft:cancel:{draft_id}",
                 ),
             ]
         )
@@ -159,7 +161,7 @@ def build_draft_confirm_keyboard(has_valid_items: bool) -> InlineKeyboardMarkup:
             [
                 InlineKeyboardButton(
                     text="Отмена",
-                    callback_data="draft:cancel",
+                    callback_data=f"draft:cancel:{draft_id}",
                 )
             ]
         )
@@ -506,6 +508,8 @@ def build_notification_keyboard(
     event_type: NotificationType,
     entity_id: int,
     mini_app_url: str = "",
+    *,
+    request_id: int | None = None,
 ) -> InlineKeyboardMarkup | None:
     """Создаёт быстрые inline-действия для уведомления."""
     rows: list[list[InlineKeyboardButton]] = []
@@ -522,16 +526,16 @@ def build_notification_keyboard(
                 ),
             ]
         )
-    elif event_type == "debt.return_requested":
+    elif event_type == "debt.return_requested" and request_id is not None:
         rows.append(
             [
                 InlineKeyboardButton(
                     text="Подтвердить возврат",
-                    callback_data=f"debt_return:confirm:{entity_id}",
+                    callback_data=f"debt_return:confirm:{entity_id}:{request_id}",
                 ),
                 InlineKeyboardButton(
                     text="Отклонить",
-                    callback_data=f"debt_return:reject:{entity_id}",
+                    callback_data=f"debt_return:reject:{entity_id}:{request_id}",
                 ),
             ]
         )

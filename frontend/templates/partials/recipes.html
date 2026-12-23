@@ -38,12 +38,12 @@
       {% if user.fridge_id %}
       <label class="mini-flow-option">
         <input type="checkbox" name="allow_neighbor_products" value="true" {% if settings.allow_neighbor_products %}checked{% endif %} />
-        Учитывать продукты соседей
+        Использовать продукт соседа, если доступен
       </label>
       {% endif %}
       <label class="mini-flow-option">
         <input type="checkbox" name="allow_extra_purchases" value="true" {% if settings.allow_extra_purchases %}checked{% endif %} />
-        Можно докупить ингредиенты
+        Включить ингредиент для покупки
       </label>
       <button type="submit" class="btn btn-coral btn-block">Подобрать рецепт через GigaChat</button>
     </form>
@@ -65,14 +65,14 @@
           {% if ing.status == 'own' %}
             <span class="badge badge-ok">Есть у меня</span>
           {% elif ing.status == 'neighbor_request' %}
-            <form hx-post="/app/partials/deals/create" hx-target="#app-content" hx-swap="innerHTML">
+            <form hx-post="/app/partials/deals/create" hx-target="this" hx-select=".alert-box" hx-swap="outerHTML">
               <input type="hidden" name="product_id" value="{{ ing.product_id }}" />
               <input type="hidden" name="deal_type" value="loan" />
               <input type="hidden" name="quantity" value="{{ ing.quantity | qty }}" />
               <button type="submit" class="btn btn-soft-light btn-sm">Запросить</button>
             </form>
           {% else %}
-            <form hx-post="/app/partials/shopping/add" hx-target="#app-content" hx-swap="innerHTML">
+            <form hx-post="/app/partials/shopping/add" hx-target="this" hx-select=".alert-box" hx-swap="outerHTML">
               <input type="hidden" name="name" value="{{ ing.name }}" />
               <input type="hidden" name="quantity" value="{{ ing.quantity | qty }}" />
               <input type="hidden" name="unit" value="{{ ing.unit }}" />
@@ -110,9 +110,14 @@
           <h3 class="mini-flow-heading">{{ recipe.title }}</h3>
           <p class="mini-flow-label">{{ recipe.cooking_minutes }} мин · {{ recipe.servings }} порц.</p>
         </div>
-        <form hx-post="/app/partials/recipes/{{ recipe.id }}/cook" hx-target="#app-content" hx-swap="innerHTML">
+        {% set mixed = recipe.ingredients | rejectattr('status', 'equalto', 'own') | list %}
+        {% if mixed %}
+        <span class="badge badge-warn">Нужны продукты</span>
+        {% else %}
+        <form hx-post="/app/partials/recipes/{{ recipe.id }}/cook" hx-vals='{"operation_id":"{{ new_operation_id() }}"}' hx-target="#app-content" hx-swap="innerHTML">
           <button type="submit" class="btn btn-surface btn-sm">Приготовлено</button>
         </form>
+        {% endif %}
       </div>
       <details class="recipe-details">
         <summary>Ингредиенты и шаги</summary>
@@ -120,7 +125,11 @@
           <h4>Ингредиенты</h4>
           <ul class="recipe-steps">
             {% for ing in recipe.ingredients %}
-            <li>{{ ing.name }} · {{ ing.quantity | qty }} {{ unit_labels[ing.unit] }}</li>
+            <li>{{ ing.name }} · {{ ing.quantity | qty }} {{ unit_labels[ing.unit] }}
+              {% if ing.status == 'purchase' %} · Докупить
+              {% elif ing.status == 'neighbor_request' %} · У соседа
+              {% else %} · Своё{% endif %}
+            </li>
             {% endfor %}
           </ul>
           <h4>Приготовление</h4>

@@ -102,6 +102,10 @@
       <h2 class="mini-flow-heading" id="shopping-list-title">Список покупок</h2>
       {% if purchased_count > 0 %}
       <form hx-post="/app/partials/shopping/transfer-purchased" hx-target="#app-content" hx-swap="innerHTML">
+        {% for item in items if item.purchased %}
+        <input type="hidden" name="item_id" value="{{ item.id }}" />
+        <input type="hidden" name="quantity" value="{{ item.quantity | qty }}" />
+        {% endfor %}
         <button type="submit" class="btn btn-soft-light btn-sm">В холодильник · {{ purchased_count }}</button>
       </form>
       {% endif %}
@@ -135,3 +139,5 @@
   <p class="empty-state">Список покупок пуст.</p>
   {% endif %}
 </section>
+{% set page_url = '/app/partials/shopping?' %}
+{% include 'partials/pagination.html' %}

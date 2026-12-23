@@ -159,6 +159,7 @@ def test_draft_dates_keep_position_and_default(monkeypatch: MonkeyPatch) -> None
             },
         )
     assert res.status_code == 200
+    assert save.await_args is not None
     a, b, c = save.await_args.args[2]
     assert "expires_on" not in a.model_fields_set
     assert str(b.expires_on) == "2099-01-02" and b.expiry_source == "user"
@@ -170,7 +171,7 @@ def test_recipe_page_after_rollback(monkeypatch: MonkeyPatch) -> None:
     from sqlalchemy.orm import make_transient_to_detached
 
     from backend.models import Product
-    from backend.modules.recipes import service
+    from backend.modules.recipes import service, storage
 
     user = _fake_user()
     make_transient_to_detached(user)
@@ -180,7 +181,7 @@ def test_recipe_page_after_rollback(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setitem(app.dependency_overrides, get_session, lambda: session)
     monkeypatch.setattr(session, "get", AsyncMock(return_value=None))
     monkeypatch.setattr(
-        frontend_router.recipes_storage, "get_saved_recipes", AsyncMock(return_value=[])
+        storage, "get_saved_recipes", AsyncMock(return_value=[])
     )
     product = Product(
         id=1,
@@ -195,6 +196,7 @@ def test_recipe_page_after_rollback(monkeypatch: MonkeyPatch) -> None:
     )
     generate = AsyncMock()
     monkeypatch.setattr(service, "generate_text", generate)
+    monkeypatch.setattr(service, "review_recipe", AsyncMock(return_value=None))
     with TestClient(app) as client:
         for unit, expected in [
             ("pcs", "Сохранить рецепт"),

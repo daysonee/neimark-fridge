@@ -62,13 +62,18 @@ async def handle_debt_return_action(
         return
 
     parts = callback.data.split(":")
-    if len(parts) != 3 or parts[1] not in {"confirm", "reject"}:
+    if len(parts) == 3:
+        await callback.answer(
+            "Кнопка устарела. Обновите список долгов.", show_alert=True
+        )
+        return
+    if len(parts) != 4 or parts[1] not in {"confirm", "reject"}:
         await callback.answer("Некорректное действие", show_alert=True)
         return
 
     action = parts[1]
     try:
-        debt_id = int(parts[2])
+        debt_id, request_id = int(parts[2]), int(parts[3])
     except ValueError:
         await callback.answer("Некорректный ID долга", show_alert=True)
         return
@@ -76,17 +81,16 @@ async def handle_debt_return_action(
     try:
         auth = await api_client.authenticate_user(to_telegram_user(callback.from_user))
         debt = await api_client.get_debt(auth.access_token, debt_id)
-        pending = next((r for r in debt.returns if r.status == "pending"), None)
-        if pending is None:
+        if not any(r.id == request_id and r.status == "pending" for r in debt.returns):
             await callback.answer(
-                "Активная заявка на возврат не найдена",
+                "Заявка устарела. Обновите список долгов.",
                 show_alert=True,
             )
             return
 
         if action == "confirm":
             updated = await api_client.confirm_debt_return(
-                auth.access_token, debt_id, pending.id
+                auth.access_token, debt_id, request_id
             )
             rem = format_qty(updated.remaining_quantity)
             unit = format_unit(updated.unit)
@@ -94,7 +98,7 @@ async def handle_debt_return_action(
                 f"Возврат по долгу №{debt_id} подтверждён. Остаток: {rem} {unit}."
             )
         else:
-            await api_client.reject_debt_return(auth.access_token, debt_id, pending.id)
+            await api_client.reject_debt_return(auth.access_token, debt_id, request_id)
             status_text = f"Заявка на возврат по долгу №{debt_id} отклонена."
     except BackendAPIError as exc:
         await callback.answer(exc.detail, show_alert=True)

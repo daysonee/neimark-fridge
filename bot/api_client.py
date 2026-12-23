@@ -47,6 +47,7 @@ class BackendClient:
         self._base_url = base_url.rstrip("/")
         self._bot_api_secret = bot_api_secret
         self._owns_client = client is None
+        self._timeout = timeout
         self._client = client or httpx.AsyncClient(
             base_url=self._base_url,
             timeout=timeout,
@@ -87,6 +88,7 @@ class BackendClient:
         json: object = None,
         params: dict[str, Any] | None = None,
         files: dict[str, tuple[str, bytes, str]] | None = None,
+        timeout: float | None = None,
     ) -> httpx.Response:
         try:
             response = await self._client.request(
@@ -96,6 +98,7 @@ class BackendClient:
                 json=json,
                 params=params,
                 files=files,
+                timeout=timeout if timeout is not None else self._client.timeout,
             )
         except httpx.HTTPError as exc:
             raise BackendAPIError(503, f"Сервер недоступен: {exc}") from exc
@@ -502,6 +505,8 @@ class BackendClient:
         response = await self._request(
             "POST",
             "/api/v1/recipes/generate",
+            # До двух попыток, каждая включает генерацию и проверку.
+            timeout=self._timeout * 4 + 5,
             headers=self._auth_headers(access_token),
             json=data.model_dump(mode="json"),
         )

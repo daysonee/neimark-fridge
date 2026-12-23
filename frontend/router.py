@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Annotated, Any, Literal, cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -70,6 +70,7 @@ TEMPLATES_DIR = BASE_DIR / "templates"
 STATIC_DIR = BASE_DIR / "static"
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+templates.env.globals["new_operation_id"] = uuid4
 
 router = APIRouter(tags=["MiniApp"])
 
@@ -224,22 +225,47 @@ async def _render_exchange_page(
     user: CurrentUser,
     *,
     tab: Literal["deals", "debts"] = "deals",
+    page: int = 1,
+    active: bool = False,
     message: str | None = None,
     error: str | None = None,
 ) -> HTMLResponse:
     fridge = await fridges_service.get_current_fridge(session, user)
+    offset = (page - 1) * 50
     deals = (
-        await deals_service.get_deals(session, user.id, limit=50, offset=0)
+        await deals_service.get_deals(
+            session,
+            user.id,
+            limit=51,
+            offset=offset if tab == "deals" else 0,
+            active_only=active,
+        )
         if fridge is not None
         else []
     )
     debts = (
-        await debts_service.get_debts(session, user.id, None, limit=50, offset=0)
+        await debts_service.get_debts(
+            session,
+            user.id,
+            None,
+            limit=51,
+            offset=offset if tab == "debts" else 0,
+            active_only=active,
+        )
         if fridge is not None
         else []
     )
+    has_next = len(deals if tab == "deals" else debts) > 50
+
+    def count_label(size: int, current: bool) -> str:
+        count = (offset if current else 0) + min(size, 50)
+        return f"{count}+" if size > 50 else str(count)
+
+    deal_count = count_label(len(deals), tab == "deals")
+    debt_count = count_label(len(debts), tab == "debts")
+    deals, debts = deals[:50], debts[:50]
     pending_returns: dict[int, DebtReturnRead] = {}
-    for debt in debts:
+    for debt in debts if tab == "debts" else []:
         if debt.status == "active" and debt.creditor_id == user.id:
             detail = await debts_service.get_user_debt(session, user.id, debt.id)
             pending = next(
@@ -256,6 +282,11 @@ async def _render_exchange_page(
             "user": user,
             "fridge": fridge,
             "tab": tab,
+            "active": active,
+            "deal_count": deal_count,
+            "debt_count": debt_count,
+            "page": page,
+            "has_next": has_next,
             "deals": deals,
             "debts": debts,
             "pending_returns": pending_returns,
@@ -271,10 +302,11 @@ async def _render_recipes_page(
     user: CurrentUser,
     *,
     generated: RecipeResponse | None = None,
+    options: RecipeRequest | None = None,
     message: str | None = None,
     error: str | None = None,
 ) -> HTMLResponse:
-    settings = await users_service.get_settings(session, user.id)
+    settings = options or await users_service.get_settings(session, user.id)
     saved_recipes = await recipes_storage.get_saved_recipes(
         session, user.id, limit=30, offset=0
     )
@@ -299,13 +331,16 @@ async def _render_shopping_page(
     session: SessionDep,
     user: CurrentUser,
     *,
+    page: int = 1,
     message: str | None = None,
     error: str | None = None,
 ) -> HTMLResponse:
     items = await shopping_service.get_shopping_items(
-        session, user.id, purchased=None, limit=100, offset=0
+        session, user.id, purchased=None, limit=101, offset=(page - 1) * 100
     )
     presets = await presets_service.get_presets(session, user.id, limit=30, offset=0)
+    has_next = len(items) > 100
+    items = items[:100]
     purchased_count = sum(1 for item in items if item.purchased)
     return _render(
         request,
@@ -313,6 +348,8 @@ async def _render_shopping_page(
         {
             "user": user,
             "items": items,
+            "page": page,
+            "has_next": has_next,
             "presets": presets,
             "purchased_count": purchased_count,
             "message": message,
@@ -483,6 +520,7 @@ async def partial_quick_consume(
     request: Request,
     session: SessionDep,
     user: CurrentUser,
+    operation_id: Annotated[UUID, Form()],
     scope: Literal["mine", "admin"] = "mine",
 ) -> HTMLResponse:
     try:
@@ -491,7 +529,7 @@ async def partial_quick_consume(
             user,
             product_id,
             ProductConsume(mode="partial", quantity=Decimal("1"), reason="consumed"),
-            uuid4(),
+            operation_id,
         )
     except (HTTPException, ValueError) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
@@ -512,6 +550,7 @@ async def partial_consume_full(
     request: Request,
     session: SessionDep,
     user: CurrentUser,
+    operation_id: Annotated[UUID, Form()],
     scope: Literal["mine", "admin"] = "mine",
 ) -> HTMLResponse:
     try:
@@ -520,7 +559,7 @@ async def partial_consume_full(
             user,
             product_id,
             ProductConsume(mode="full", reason="consumed"),
-            uuid4(),
+            operation_id,
         )
     except (HTTPException, ValueError) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
@@ -568,6 +607,7 @@ async def partial_consume_partial(
     request: Request,
     session: SessionDep,
     user: CurrentUser,
+    operation_id: Annotated[UUID, Form()],
     quantity: Annotated[str, Form()],
     reason: Annotated[Literal["consumed", "discarded"], Form()] = "consumed",
     scope: Literal["mine", "admin"] = "mine",
@@ -577,7 +617,7 @@ async def partial_consume_partial(
         qty = _parse_decimal(quantity)
         consume_data = ProductConsume(mode="partial", quantity=qty, reason=reason)
         await products_service.consume_product(
-            session, user, product_id, consume_data, uuid4()
+            session, user, product_id, consume_data, operation_id
         )
     except (HTTPException, ValueError) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
@@ -954,8 +994,12 @@ async def partial_exchange(
     session: SessionDep,
     user: CurrentUser,
     tab: Literal["deals", "debts"] = "deals",
+    page: Annotated[int, Query(ge=1, le=1000000)] = 1,
+    active: bool = False,
 ) -> HTMLResponse:
-    return await _render_exchange_page(request, session, user, tab=tab)
+    return await _render_exchange_page(
+        request, session, user, tab=tab, page=page, active=active
+    )
 
 
 @router.post("/app/partials/deals/create", response_class=HTMLResponse)
@@ -1002,7 +1046,7 @@ async def partial_create_deal(
 @router.post("/app/partials/deals/{deal_id}/{action}", response_class=HTMLResponse)
 async def partial_deal_action(
     deal_id: int,
-    action: Literal["accept", "reject", "confirm", "cancel"],
+    action: Literal["accept", "reject", "confirm", "cancel", "withdraw-confirmation"],
     request: Request,
     session: SessionDep,
     user: CurrentUser,
@@ -1017,6 +1061,9 @@ async def partial_deal_action(
         elif action == "confirm":
             await deals_service.confirm_deal(session, user.id, deal_id)
             msg = f"Передача по сделке №{deal_id} подтверждена"
+        elif action == "withdraw-confirmation":
+            await deals_service.withdraw_confirmation(session, user.id, deal_id)
+            msg = f"Подтверждение сделки №{deal_id} отозвано"
         else:
             await deals_service.cancel_deal(session, user.id, deal_id)
             msg = f"Сделка №{deal_id} отменена"
@@ -1035,6 +1082,7 @@ async def partial_debt_return_request(
     request: Request,
     session: SessionDep,
     user: CurrentUser,
+    operation_id: Annotated[UUID, Form()],
     quantity: str = Form(...),
 ) -> HTMLResponse:
     try:
@@ -1043,7 +1091,7 @@ async def partial_debt_return_request(
             user.id,
             debt_id,
             DebtReturnCreate(quantity=_parse_decimal(quantity)),
-            uuid4(),
+            operation_id,
         )
     except (HTTPException, ValueError) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
@@ -1068,6 +1116,7 @@ async def partial_debt_direct_return(
     request: Request,
     session: SessionDep,
     user: CurrentUser,
+    operation_id: Annotated[UUID, Form()],
     quantity: str = Form(...),
 ) -> HTMLResponse:
     try:
@@ -1076,7 +1125,7 @@ async def partial_debt_direct_return(
             user.id,
             debt_id,
             DebtReturnCreate(quantity=_parse_decimal(quantity)),
-            uuid4(),
+            operation_id,
         )
     except (HTTPException, ValueError) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
@@ -1165,22 +1214,24 @@ async def partial_recipes_generate(
     # Сервис освобождает соединение через rollback до вызова GigaChat.
     # Шаблону нужны уже загруженные поля пользователя и при ошибке генерации.
     session.expunge(user)
+    options = None
     try:
-        recipe = await recipes_service.generate_recipe(
-            session,
-            user.id,
-            RecipeRequest(
-                servings=servings,
-                max_cooking_minutes=max_cooking_minutes,
-                prioritize_expiring=prioritize_expiring,
-                allow_neighbor_products=allow_neighbor_products,
-                allow_extra_purchases=allow_extra_purchases,
-            ),
+        options = RecipeRequest(
+            servings=servings,
+            max_cooking_minutes=max_cooking_minutes,
+            prioritize_expiring=prioritize_expiring,
+            allow_neighbor_products=allow_neighbor_products,
+            allow_extra_purchases=allow_extra_purchases,
         )
+        recipe = await recipes_service.generate_recipe(session, user.id, options)
     except (HTTPException, ValueError) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
-        return await _render_recipes_page(request, session, user, error=str(detail))
-    return await _render_recipes_page(request, session, user, generated=recipe)
+        return await _render_recipes_page(
+            request, session, user, options=options, error=str(detail)
+        )
+    return await _render_recipes_page(
+        request, session, user, options=options, generated=recipe
+    )
 
 
 @router.post("/app/partials/recipes/save", response_class=HTMLResponse)
@@ -1208,6 +1259,7 @@ async def partial_recipes_cook(
     request: Request,
     session: SessionDep,
     user: CurrentUser,
+    operation_id: Annotated[UUID, Form()],
 ) -> HTMLResponse:
     try:
         saved_list = await recipes_storage.get_saved_recipes(
@@ -1227,7 +1279,7 @@ async def partial_recipes_cook(
             session,
             user.id,
             recipe_id,
-            RecipeCookRequest(request_id=uuid4(), ingredients=own_ings),
+            RecipeCookRequest(request_id=operation_id, ingredients=own_ings),
         )
     except (HTTPException, ValueError) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
@@ -1240,8 +1292,9 @@ async def partial_shopping(
     request: Request,
     session: SessionDep,
     user: CurrentUser,
+    page: Annotated[int, Query(ge=1, le=1000000)] = 1,
 ) -> HTMLResponse:
-    return await _render_shopping_page(request, session, user)
+    return await _render_shopping_page(request, session, user, page=page)
 
 
 @router.post("/app/partials/shopping/add", response_class=HTMLResponse)
@@ -1311,17 +1364,16 @@ async def partial_shopping_transfer(
     request: Request,
     session: SessionDep,
     user: CurrentUser,
+    item_id: Annotated[list[int], Form()],
+    quantity: Annotated[list[Decimal], Form()],
 ) -> HTMLResponse:
     try:
-        purchased_items = await shopping_service.get_shopping_items(
-            session, user.id, purchased=True, limit=100, offset=0
-        )
-        if not purchased_items:
-            raise ValueError("Нет отмеченных купленных позиций")
+        if len(item_id) != len(quantity):
+            raise ValueError("Обновите список покупок")
         transfer_req = ShoppingTransferRequest(
             items=[
-                ShoppingTransferItem(item_id=item.id, quantity=item.quantity)
-                for item in purchased_items
+                ShoppingTransferItem(item_id=key, quantity=amount)
+                for key, amount in zip(item_id, quantity, strict=True)
             ]
         )
         transferred = await shopping_service.transfer_shopping_items(
@@ -1425,6 +1477,7 @@ async def partial_profile_recommendations(
     user: CurrentUser,
     period: Annotated[StatisticsPeriod, Form()] = "week",
 ) -> HTMLResponse:
+    session.expunge(user)
     try:
         recs = await statistics_service.generate_recommendations(
             session, user.id, period
@@ -1518,9 +1571,10 @@ async def partial_leave_confirm(
     request: Request,
     session: SessionDep,
     user: CurrentUser,
+    preview_json: Annotated[str, Form()],
 ) -> HTMLResponse:
     try:
-        preview = await fridges_membership.get_leave_preview(session, user)
+        preview = LeavePreview.model_validate_json(preview_json)
         res = await fridges_membership.leave_fridge(
             session, user, LeaveRequest(confirm=True, preview=preview)
         )
@@ -1528,7 +1582,12 @@ async def partial_leave_confirm(
         user.room = None
     except (HTTPException, ValueError) as exc:
         detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
-        return await _render_profile_page(request, session, user, error=str(detail))
+        refreshed = None
+        if isinstance(exc, HTTPException) and exc.status_code == 409 and user.fridge_id:
+            refreshed = await fridges_membership.get_leave_preview(session, user)
+        return await _render_profile_page(
+            request, session, user, leave_preview=refreshed, error=str(detail)
+        )
     return await _render_profile_page(request, session, user, message=res.message)
 
 

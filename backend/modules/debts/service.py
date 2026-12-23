@@ -55,10 +55,14 @@ async def get_debts(
     role: DebtRole | None = None,
     limit: int = 50,
     offset: int = 0,
+    *,
+    active_only: bool = False,
 ) -> list[DebtRead]:
     """Возвращает задолженности пользователя"""
 
     statement = select(Debt)
+    if active_only:
+        statement = statement.where(Debt.status == "active")
 
     if role == "debtor":
         statement = statement.where(Debt.debtor_id == user_id)
@@ -214,12 +218,14 @@ async def request_debt_return(
     )
     debt.returns.append(return_request)
     await session.flush()
+    unit = {"pcs": "шт", "g": "г", "ml": "мл"}[debt.unit]
     await notify_user(
         session,
         debt.creditor_id,
         "debt.return_requested",
         debt.id,
-        f"Поступила заявка на возврат долга №{debt.id}. Продукт «{debt.product_name}».",
+        f"Заявка на возврат по долгу №{debt.id}. "
+        f"«{debt.product_name}» — {data.quantity.normalize():f} {unit}.",
         occurrence=str(return_request.id),
     )
     return await commit_debt(session, debt)

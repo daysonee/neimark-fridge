@@ -25,6 +25,7 @@ async def deliver_pending_notifications(
         keyboard = build_notification_keyboard(
             item.event_type,
             item.entity_id,
+            request_id=item.request_id,
             mini_app_url=mini_app_url,
         )
         try:

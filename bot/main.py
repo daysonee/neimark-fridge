@@ -4,7 +4,7 @@ import logging
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.fsm.storage.memory import MemoryStorage, SimpleEventIsolation
 from aiogram.types import BotCommand
 
 from bot.api_client import BackendClient
@@ -21,7 +21,9 @@ def create_dispatcher(
     bot_username: str = "neimark_fridge_bot",
 ) -> Dispatcher:
     """Создаёт и настраивает Dispatcher Aiogram."""
-    dispatcher = Dispatcher(storage=MemoryStorage())
+    dispatcher = Dispatcher(
+        storage=MemoryStorage(), events_isolation=SimpleEventIsolation()
+    )
     dispatcher["api_client"] = api_client
     dispatcher["mini_app_url"] = mini_app_url
     dispatcher["bot_username"] = bot_username

@@ -174,7 +174,12 @@ async def create_deal(session: AsyncSession, user: User, data: DealCreate) -> De
 
 
 async def get_deals(
-    session: AsyncSession, user_id: int, limit: int = 50, offset: int = 0
+    session: AsyncSession,
+    user_id: int,
+    limit: int = 50,
+    offset: int = 0,
+    *,
+    active_only: bool = False,
 ) -> list[DealRead]:
     """Возвращает входящие и исходящие сделки пользователя"""
 
@@ -192,6 +197,8 @@ async def get_deals(
         .offset(offset)
     )
 
+    if active_only:
+        statement = statement.where(Deal.status.in_(["pending", "accepted"]))
     result = await session.scalars(statement)
 
     return [DealRead.model_validate(deal) for deal in result.all()]
